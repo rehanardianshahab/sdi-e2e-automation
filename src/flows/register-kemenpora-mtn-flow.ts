@@ -3,12 +3,25 @@ import { performLogin } from '../pages/auth.page.js';
 import { safeNavigate, assertNoValidationErrors, safeDismissUnexpectedPopups } from '../utils/page-error-guard.js';
 import { StepLogger } from '../utils/step-logger.js';
 import { resolveInstansiContext, selectStrictInstansi } from '../utils/instansi-helper.js';
-import { getKemenporaDatasetPayload, getAllKemenporaDatasets } from '../generators/kemenpora-mtn-data.js';
+import {
+  getKemenporaDatasetPayload,
+  getAllKemenporaDatasets,
+  generateRandomRelationalDatasetPayload,
+  RandomRelationalOptions
+} from '../generators/kemenpora-mtn-data.js';
 
-export async function runRegisterKemenporaRelationalFlow(datasetId: string = 'DS-PORA-001') {
-  const datasetData = getKemenporaDatasetPayload(datasetId);
+export async function runRegisterKemenporaRelationalFlow(
+  datasetId?: string,
+  options: RandomRelationalOptions = {}
+) {
+  const isRandom = options.randomizeFields === true || (!datasetId && options.randomizeFields !== false);
+  const datasetData = isRandom
+    ? generateRandomRelationalDatasetPayload({ datasetId, randomizeFields: true })
+    : getKemenporaDatasetPayload(datasetId || 'DS-PORA-001');
+
   const kemenporaEntities = datasetData.step2Entitas;
   const kemenporaKamusElements = datasetData.step3KamusData;
+  const effectiveDsId = (datasetData as any).idDataset || datasetId || 'DS-PORA-001';
 
   const browser = await chromium.launch({ headless: true, slowMo: 50 });
   const BASE_URL = process.env.BASE_URL || 'https://fe-staging.data.go.id';
@@ -22,7 +35,7 @@ export async function runRegisterKemenporaRelationalFlow(datasetId: string = 'DS
   console.log('╔════════════════════════════════════════════════════════════════════════════════════════╗');
   console.log('║     REGISTRASI DATASET KEMENPORA MTN SKEMA RELASIONAL: DARI DATA JSON RESMI MTN        ║');
   console.log('╚════════════════════════════════════════════════════════════════════════════════════════╝');
-  console.log(`Dataset  : ${datasetId} - ${datasetData.step1Informasi.nama}`);
+  console.log(`Dataset  : ${effectiveDsId} - ${datasetData.step1Informasi.nama}`);
   console.log(`Pengusul : ${instansiCtx.loginInstansiName} (${pengusulEmail})`);
   console.log(`Target   : ${instansiCtx.targetInstansi} (${targetEmail})`);
   console.log(`Entitas  : ${kemenporaEntities.length} Entitas Terelasi`);
@@ -30,7 +43,9 @@ export async function runRegisterKemenporaRelationalFlow(datasetId: string = 'DS
 
   try {
     const timestamp = Date.now();
-    const namaDatasetUsulan = `Data Terpadu Olahragawan dan Manajemen Talenta Keolahragaan Nasional (DS-PORA-001 Klaster Relasi) [${timestamp}]`;
+    const namaDatasetUsulan = datasetData.step1Informasi.nama.includes('[')
+      ? datasetData.step1Informasi.nama
+      : `${datasetData.step1Informasi.nama} [${timestamp}]`;
 
     // --------------------------------------------------------------------------
     // FASE 1: KEMENDAGRI AJUKAN USULAN KEBUTUHAN DATA KE KEMENPORA
@@ -163,9 +178,7 @@ export async function runRegisterKemenporaRelationalFlow(datasetId: string = 'DS
     console.log('   ▶ [Step 1] Mengisi Informasi Dataset...');
     const descInput = kemenporaPage.locator('#input-dataset-step1-deskripsi');
     if (await descInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await descInput.fill(
-        'Dataset relasional terpadu MTN Keolahragaan Kemenpora yang menyimpan data olahragawan, pelatih, pembinaan, serta riwayat prestasi dan pengukuran kesehatan nasional.'.slice(0, 255)
-      );
+      await descInput.fill(datasetData.step1Informasi.deskripsi.slice(0, 255));
     }
 
     // Klasifikasi Risiko: Terbatas (pastikan aktif)
@@ -188,27 +201,27 @@ export async function runRegisterKemenporaRelationalFlow(datasetId: string = 'DS
 
     // Isi Dropdown Selects di Step 1
     const temaSelect = kemenporaPage.locator('#select-dataset-step1-tema');
-    await temaSelect.selectOption({ label: 'Pendidikan dan Tenaga Kerja' });
+    await temaSelect.selectOption({ label: datasetData.step1Informasi.tema || 'Pendidikan dan Tenaga Kerja' });
     await temaSelect.dispatchEvent('change');
 
     const jenisSelect = kemenporaPage.locator('#select-dataset-step1-jenis-data');
-    await jenisSelect.selectOption({ label: 'Data Induk' });
+    await jenisSelect.selectOption({ label: datasetData.step1Informasi.jenisData || 'Data Induk' });
     await jenisSelect.dispatchEvent('change');
 
     const frekuensiSelect = kemenporaPage.locator('#select-dataset-step1-frekuensi');
-    await frekuensiSelect.selectOption({ label: 'Tahunan' });
+    await frekuensiSelect.selectOption({ label: datasetData.step1Informasi.frekuensi || 'Tahunan' });
     await frekuensiSelect.dispatchEvent('change');
 
     const dampakKerahasiaan = kemenporaPage.locator('#select-dataset-step1-dampak-kerahasiaan');
-    await dampakKerahasiaan.selectOption({ value: 'sedang' });
+    await dampakKerahasiaan.selectOption({ value: datasetData.step1Informasi.dampakKerahasiaan || 'sedang' });
     await dampakKerahasiaan.dispatchEvent('change');
 
     const dampakIntegritas = kemenporaPage.locator('#select-dataset-step1-dampak-integritas');
-    await dampakIntegritas.selectOption({ value: 'tinggi' });
+    await dampakIntegritas.selectOption({ value: datasetData.step1Informasi.dampakIntegritas || 'tinggi' });
     await dampakIntegritas.dispatchEvent('change');
 
     const dampakKetersediaan = kemenporaPage.locator('#select-dataset-step1-dampak-ketersediaan');
-    await dampakKetersediaan.selectOption({ value: 'sedang' });
+    await dampakKetersediaan.selectOption({ value: datasetData.step1Informasi.dampakKetersediaan || 'sedang' });
     await dampakKetersediaan.dispatchEvent('change');
 
     await kemenporaPage.waitForTimeout(500);
@@ -320,11 +333,13 @@ export async function runRegisterKemenporaRelationalFlow(datasetId: string = 'DS
     console.log(`   ✅ Seluruh ${kemenporaKamusElements.length} elemen kamus data berhasil ditambahkan ke daftar.`);
     await assertNoValidationErrors(kemenporaPage, 'Registrasi Dataset Step 3 (Daftar Kamus Data)');
 
-    // Pilih Primary Key pada baris id_olahragawan
-    const pkRadio = kemenporaPage.locator('tbody tr:has-text("id_olahragawan") button:has-text("Pilih PK"), tbody tr:has-text("id_olahragawan") input[type="radio"]').first();
+    // Pilih Primary Key secara dinamis berdasarkan elemen isPrimaryKey
+    const pkElem = kemenporaKamusElements.find(el => el.isPrimaryKey) || kemenporaKamusElements[0];
+    const pkTag = pkElem?.alias || pkElem?.namaElemen || 'id_';
+    const pkRadio = kemenporaPage.locator(`tbody tr:has-text("${pkTag}") button:has-text("Pilih PK"), tbody tr:has-text("${pkTag}") input[type="radio"]`).first();
     if (await pkRadio.isVisible({ timeout: 3000 }).catch(() => false)) {
       await pkRadio.click({ force: true });
-      console.log('   🔑 Primary Key "id_olahragawan" dipilih.');
+      console.log(`   🔑 Primary Key "${pkTag}" dipilih.`);
       await kemenporaPage.waitForTimeout(500);
     }
 
@@ -450,8 +465,9 @@ export async function runRegisterKemenporaRelationalFlow(datasetId: string = 'DS
 }
 
 if (process.argv[1]?.includes('register-kemenpora-mtn-flow')) {
-  const targetDsId = process.argv[2] || 'DS-PORA-001';
-  runRegisterKemenporaRelationalFlow(targetDsId).catch((err) => {
+  const isRandom = process.argv.includes('--random') || process.argv.includes('-r');
+  const targetDsId = process.argv.find(arg => arg.startsWith('DS-PORA-'));
+  runRegisterKemenporaRelationalFlow(targetDsId, { randomizeFields: isRandom }).catch((err) => {
     console.error('Fatal error:', err);
     process.exit(1);
   });

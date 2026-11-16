@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import * as dotenv from 'dotenv';
-import { FALLBACK_FAKE_DATA } from './fallback-fake-data.js';
+import { FALLBACK_FAKE_DATA, getDynamicRelationalSdiPayload } from './fallback-fake-data.js';
 import { SdiAutomationPayload } from '../schemas/sdi-e2e.schema.js';
 import { sanitizePayload } from '../utils/page-error-guard.js';
 import { resolveInstansiContext } from '../utils/instansi-helper.js';
@@ -18,7 +18,7 @@ export async function generateSdiE2EPayload(
   const topic = customTopic || process.env.AI_SCENARIO_TOPIC || instansiCtx.defaultTopic;
 
   if (!useAi || !apiKey || apiKey === 'MASUKKAN_GEMINI_API_KEY_ANDA_DI_SINI') {
-    return sanitizePayload(FALLBACK_FAKE_DATA, userEmail);
+    return sanitizePayload(getDynamicRelationalSdiPayload({ randomizeFields: true }), userEmail);
   }
 
   try {
@@ -96,11 +96,11 @@ Pastikan seluruh field mematuhi batasan karakter dan ENUM berikut secara ketat (
     });
 
     const text = response.text;
-    if (!text) return sanitizePayload(FALLBACK_FAKE_DATA, userEmail);
+    if (!text) return sanitizePayload(getDynamicRelationalSdiPayload({ randomizeFields: true }), userEmail);
     const parsed = JSON.parse(text) as Partial<SdiAutomationPayload>;
     return sanitizePayload(parsed, userEmail);
   } catch (err: any) {
-    console.error(`[Generator] Gagal menghubungi Gemini API: ${err.message}. Menggunakan fallback fake data.`);
-    return sanitizePayload(FALLBACK_FAKE_DATA, userEmail);
+    console.error(`[Generator] Gagal menghubungi Gemini API: ${err.message}. Menggunakan payload relasional MTN acak.`);
+    return sanitizePayload(getDynamicRelationalSdiPayload({ randomizeFields: true }), userEmail);
   }
 }

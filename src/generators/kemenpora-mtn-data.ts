@@ -6489,6 +6489,139 @@ export const kemenpora99KamusElements: KemenporaKamusElement[] = kemenporaMtnDat
 export const kemenpora106KamusElements: KemenporaKamusElement[] = kemenporaMtnDatasetsJson['DS-PORA-001'].step3KamusData as KemenporaKamusElement[];
 
 /**
+ * Daftar ID Dataset MTN yang memiliki entitas terelasi (multi-entitas & multi-kamus)
+ */
+export const relationalDatasetIds: string[] = [
+  'DS-PORA-001', // olahragawan (14 entitas, 106 kamus)
+  'DS-PORA-002', // tenor (5 entitas, 46 kamus)
+  'DS-PORA-029', // cabor (6 entitas, 35 kamus)
+  'DS-PORA-005', // pelatnas (2 entitas, 16 kamus)
+  'DS-PORA-012', // wadah_pembinaan (2 entitas, 14 kamus)
+  'DS-PORA-006', // reff_antro (2 entitas, 11 kamus)
+  'DS-PORA-007', // reff_biomotorik (2 entitas, 13 kamus)
+  'DS-PORA-008', // reff_kebugaran (2 entitas, 12 kamus)
+  'DS-PORA-009', // reff_kesehatan (2 entitas, 12 kamus)
+  'DS-PORA-010', // reff_psikologi (2 entitas, 12 kamus)
+  'DS-PORA-011', // reff_skill (2 entitas, 12 kamus)
+  'DS-PORA-030'  // klasifikasi (2 entitas, 7 kamus)
+];
+
+export interface RandomRelationalOptions {
+  datasetId?: string;
+  randomizeFields?: boolean;
+  maxEntities?: number;
+  maxElements?: number;
+}
+
+const VALID_TEMAS = [
+  'Pendidikan dan Tenaga Kerja',
+  'Pembangunan Daerah',
+  'Pemerintahan Umum',
+  'Budaya dan Agama'
+];
+
+const VALID_JENIS_DATA = ['Data Induk', 'Data Statistik'];
+const VALID_FREKUENSI = ['Tahunan', 'Semesteran', 'Bulanan', 'Triwulan'];
+const VALID_DAMPAK = ['rendah', 'sedang', 'tinggi'] as const;
+
+/**
+ * Menghasilkan payload dataset relasional yang dapat dirandomisasi field-fieldnya
+ * dengan tetap menjaga konsistensi relasi entitas, kamus data, dan Primary Key resmi CSV MTN.
+ */
+export function generateRandomRelationalDatasetPayload(
+  options: RandomRelationalOptions = {}
+): RegistrasiDatasetPayload & { idDataset: string } {
+  // Pilih dataset relasional secara acak jika datasetId tidak ditentukan
+  const dsId = options.datasetId && kemenporaMtnDatasetsJson[options.datasetId]
+    ? options.datasetId
+    : relationalDatasetIds[Math.floor(Math.random() * relationalDatasetIds.length)];
+
+  const base = kemenporaMtnDatasetsJson[dsId] || kemenporaMtnDatasetsJson['DS-PORA-001'];
+  const randomize = options.randomizeFields !== false;
+
+  const randCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+  const timestamp = Date.now().toString().slice(-4);
+  const tag = `${randCode}-${timestamp}`;
+
+  // 1. Randomisasi / penyesuaian field Step 1 (Informasi Dataset)
+  const tema = randomize ? VALID_TEMAS[Math.floor(Math.random() * VALID_TEMAS.length)] : base.step1Informasi.tema;
+  const jenisData = randomize ? VALID_JENIS_DATA[Math.floor(Math.random() * VALID_JENIS_DATA.length)] : base.step1Informasi.jenisData;
+  const frekuensi = randomize ? VALID_FREKUENSI[Math.floor(Math.random() * VALID_FREKUENSI.length)] : base.step1Informasi.frekuensi;
+  const dampakKerahasiaan = randomize ? VALID_DAMPAK[Math.floor(Math.random() * VALID_DAMPAK.length)] : base.step1Informasi.dampakKerahasiaan;
+  const dampakIntegritas = 'tinggi';
+  const dampakKetersediaan = randomize ? VALID_DAMPAK[Math.floor(Math.random() * VALID_DAMPAK.length)] : base.step1Informasi.dampakKetersediaan;
+
+  const nama = randomize
+    ? `${base.step1Informasi.nama} [${tag}]`
+    : base.step1Informasi.nama;
+
+  const deskripsi = randomize
+    ? `${base.step1Informasi.deskripsi} (Pembaruan Terpadu Klaster ${dsId} Tahun ${new Date().getFullYear()})`.slice(0, 255)
+    : base.step1Informasi.deskripsi;
+
+  const kontak = randomize
+    ? `pusdatin-${tag.toLowerCase()}@kemenpora.go.id / (021) 5738151`
+    : base.step1Informasi.kontak;
+
+  // 2. Step 2 (Entitas Data): Entitas induk wajib di posisi pertama, entitas relasi di bawahnya
+  const primaryEntity = base.step2Entitas[0];
+  const relatedEntities = base.step2Entitas.slice(1);
+
+  let selectedEntities: KemenporaEntity[] = [primaryEntity];
+  if (relatedEntities.length > 0) {
+    if (options.maxEntities && options.maxEntities < base.step2Entitas.length) {
+      const shuffled = [...relatedEntities].sort(() => 0.5 - Math.random());
+      const takeCount = Math.max(1, Math.min(options.maxEntities - 1, relatedEntities.length));
+      selectedEntities = [primaryEntity, ...shuffled.slice(0, takeCount)];
+    } else {
+      selectedEntities = [...base.step2Entitas];
+    }
+  }
+
+  const selectedEntityNames = new Set(selectedEntities.map(e => e.namaEntitas));
+
+  // 3. Step 3 (Kamus Data): Memfilter hanya elemen dari entitas terpilih di Step 2
+  const candidateElements = base.step3KamusData.filter(el => selectedEntityNames.has(el.namaEntitas));
+  const pkElement = candidateElements.find(el => el.isPrimaryKey) || candidateElements[0];
+
+  let selectedElements = candidateElements;
+  if (options.maxElements && options.maxElements < candidateElements.length) {
+    const nonPk = candidateElements.filter(el => el !== pkElement).sort(() => 0.5 - Math.random());
+    selectedElements = [pkElement, ...nonPk.slice(0, options.maxElements - 1)];
+  }
+
+  const step3KamusData = selectedElements.map(el => ({
+    ...el,
+    isPrimaryKey: Boolean(el.isPrimaryKey),
+    definisi: (el.definisi || '').slice(0, 255),
+    aturanValidasi: randomize && el.sifatKewajiban === 'Mandatory'
+      ? 'Wajib diisi dan tervalidasi standar MTN'
+      : (el.aturanValidasi || (el.sifatKewajiban === 'Mandatory' ? 'Wajib diisi' : 'Opsional'))
+  }));
+
+  return {
+    idDataset: dsId,
+    step1Informasi: {
+      ...base.step1Informasi,
+      nama,
+      deskripsi,
+      tema,
+      jenisData,
+      frekuensi,
+      dampakKerahasiaan,
+      dampakIntegritas,
+      dampakKetersediaan,
+      kontak
+    },
+    step2Entitas: selectedEntities.map(e => ({
+      namaEntitas: e.namaEntitas,
+      definisi: (e.definisi || '').slice(0, 255)
+    })),
+    step3KamusData
+  };
+}
+
+/**
  * Mengambil payload registrasi dataset dari data JSON Kemenpora MTN
  * @param datasetId ID Dataset (contoh: 'DS-PORA-001', 'DS-PORA-002', dst). Default: 'DS-PORA-001'
  */
