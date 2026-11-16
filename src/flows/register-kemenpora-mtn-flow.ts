@@ -3,7 +3,7 @@ import { performLogin } from '../pages/auth.page.js';
 import { safeNavigate, assertNoValidationErrors, safeDismissUnexpectedPopups } from '../utils/page-error-guard.js';
 import { StepLogger } from '../utils/step-logger.js';
 import { resolveInstansiContext, selectStrictInstansi } from '../utils/instansi-helper.js';
-import { getKemenporaDatasetPayload } from '../generators/fallback-fake-data.js';
+import { getKemenporaDatasetPayload, getAllKemenporaDatasets } from '../generators/kemenpora-mtn-data.js';
 
 export async function runRegisterKemenporaRelationalFlow(datasetId: string = 'DS-PORA-001') {
   const datasetData = getKemenporaDatasetPayload(datasetId);

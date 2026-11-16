@@ -37,7 +37,7 @@ export const ALLOWED_INSTANSI = {
     keywords: ['Kementerian Dalam Negeri', 'Kemendagri', 'KEMENDAGRI', 'Dalam Negeri'],
     produsenData: 'Direktorat Jenderal Kependudukan dan Pencatatan Sipil',
     waliData: 'Pusat Data dan Informasi Kemendagri',
-    topic: 'Data Terpadu Kependudukan dan Identitas Wilayah Kemendagri untuk Sinkronisasi Kepemudaan Nasional'
+    topic: 'Data Terpadu Kependudukan dan Identitas Wilayah Kemendagri untuk Sinkronisasi Manajemen Talenta Keolahragaan Nasional'
   },
   KEMENPORA: {
     id: 55,
@@ -46,9 +46,9 @@ export const ALLOWED_INSTANSI = {
     email: 'exchange.kemenpora@test.kemenpora.go.id',
     password: process.env.USER_WALIDATA_PASSWORD || '123456789',
     keywords: ['Kementerian Pemuda dan Olahraga', 'PEMUDA DAN OLAHRAGA', 'Kemenpora', 'KEMENPORA', 'Pemuda'],
-    produsenData: 'Deputi Bidang Pengembangan Pemuda dan Pemberdayaan Olahraga',
+    produsenData: 'Asisten Deputi Tenaga dan Organisasi Olahraga Prestasi',
     waliData: 'Pusat Data dan Sistem Informasi Kemenpora (Pusdatin Kemenpora)',
-    topic: 'Data Terpadu Kepemudaan, Prestasi Olahraga Daerah, dan Indeks Pembangunan Pemuda Nasional'
+    topic: 'Manajemen Talenta Keolahragaan Nasional (MTN) - Data Terpadu Olahragawan dan Tenaga Keolahragaan'
   }
 } as const;
 
