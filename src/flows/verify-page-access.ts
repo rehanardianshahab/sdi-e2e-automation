@@ -559,23 +559,18 @@ export async function runPageByPageVerification(options: VerificationOptions = {
             'B'
           );
 
-          // 2. Akses antrean registrasi data sekretariat untuk review
+          // 2. Akses antrean registrasi data sekretariat untuk review (selalu di /registrasi/data)
           await safeNavigate(sekRevPage, `${BASE_URL}/registrasi/data`, dummyLogger, 'B');
-          await sekRevPage.waitForTimeout(2000);
+          await sekRevPage.waitForFunction(
+            () => !document.body.innerText.includes('Memuat') && document.querySelectorAll('tbody tr').length > 0,
+            { timeout: 30000 }
+          ).catch(() => {});
+          await sekRevPage.waitForTimeout(1000);
 
           // 3. Klik tombol Review Registrasi Data pada usulan yang berstatus Menunggu Validasi
-          let reviewBtn = sekRevPage.locator(
+          const reviewBtn = sekRevPage.locator(
             '#button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
           ).first();
-
-          if (!(await reviewBtn.isVisible({ timeout: 3000 }).catch(() => false))) {
-            // Fallback ke /perencanaan/daftar-data jika diperlukan
-            await safeNavigate(sekRevPage, `${BASE_URL}/perencanaan/daftar-data`, dummyLogger, 'B');
-            await sekRevPage.waitForTimeout(2000);
-            reviewBtn = sekRevPage.locator(
-              '#button-daftar-data-review-0, #button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
-            ).first();
-          }
 
           await reviewBtn.waitFor({ state: 'visible', timeout: 65000 });
           await reviewBtn.click();
@@ -996,19 +991,15 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
           'B'
         );
         await safeNavigate(sekPage2, `${BASE_URL}/registrasi/data`, dummyLogger, 'B');
-        await sekPage2.waitForTimeout(2000);
+        await sekPage2.waitForFunction(
+          () => !document.body.innerText.includes('Memuat') && document.querySelectorAll('tbody tr').length > 0,
+          { timeout: 30000 }
+        ).catch(() => {});
+        await sekPage2.waitForTimeout(1000);
 
-        let reviewBtn = sekPage2.locator(
+        const reviewBtn = sekPage2.locator(
           '#button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
         ).first();
-
-        if (!(await reviewBtn.isVisible({ timeout: 3000 }).catch(() => false))) {
-          await safeNavigate(sekPage2, `${BASE_URL}/perencanaan/daftar-data`, dummyLogger, 'B');
-          await sekPage2.waitForTimeout(2000);
-          reviewBtn = sekPage2.locator(
-            '#button-daftar-data-review-0, #button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
-          ).first();
-        }
 
         await reviewBtn.waitFor({ state: 'visible', timeout: 65000 });
         await reviewBtn.click();
@@ -1186,19 +1177,15 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
           'B'
         );
         await safeNavigate(sekPage3, `${BASE_URL}/registrasi/data`, dummyLogger, 'B');
-        await sekPage3.waitForTimeout(2000);
+        await sekPage3.waitForFunction(
+          () => !document.body.innerText.includes('Memuat') && document.querySelectorAll('tbody tr').length > 0,
+          { timeout: 30000 }
+        ).catch(() => {});
+        await sekPage3.waitForTimeout(1000);
 
-        let reviewBtn = sekPage3.locator(
+        const reviewBtn = sekPage3.locator(
           '#button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
         ).first();
-
-        if (!(await reviewBtn.isVisible({ timeout: 3000 }).catch(() => false))) {
-          await safeNavigate(sekPage3, `${BASE_URL}/perencanaan/daftar-data`, dummyLogger, 'B');
-          await sekPage3.waitForTimeout(2000);
-          reviewBtn = sekPage3.locator(
-            '#button-daftar-data-review-0, #button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
-          ).first();
-        }
 
         await reviewBtn.waitFor({ state: 'visible', timeout: 65000 });
         await reviewBtn.click();
@@ -1833,19 +1820,15 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
           'B'
         );
         await safeNavigate(page4, `${BASE_URL}/registrasi/data`, dummyLogger, 'B');
-        await page4.waitForTimeout(2000);
+        await page4.waitForFunction(
+          () => !document.body.innerText.includes('Memuat') && document.querySelectorAll('tbody tr').length > 0,
+          { timeout: 30000 }
+        ).catch(() => {});
+        await page4.waitForTimeout(1000);
 
-        let reviewBtn = page4.locator(
+        const reviewBtn = page4.locator(
           '#button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
         ).first();
-
-        if (!(await reviewBtn.isVisible({ timeout: 3000 }).catch(() => false))) {
-          await safeNavigate(page4, `${BASE_URL}/perencanaan/daftar-data`, dummyLogger, 'B');
-          await page4.waitForTimeout(2000);
-          reviewBtn = page4.locator(
-            '#button-daftar-data-review-0, #button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
-          ).first();
-        }
 
         await reviewBtn.waitFor({ state: 'visible', timeout: 65000 });
         await reviewBtn.click();
@@ -2036,24 +2019,6 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
           }
         });
 
-        // Pastikan instansiPembuat = Kemendagri (36) dan instansiPenyedia = Kemenpora (55)
-        await page6.route('**/api/v1/lid-access-requests', async (route) => {
-          if (route.request().method() === 'POST') {
-            const rawBody = route.request().postDataJSON();
-            const patchedBody = {
-              ...rawBody,
-              instansiPembuat: rawBody.instansiPembuat || 'KEMENTERIAN DALAM NEGERI',
-              instansiPembuatId: rawBody.instansiPembuatId || 36,
-              instansiPenyedia: 'KEMENTERIAN PEMUDA DAN OLAHRAGA',
-              instansiPenyediaId: 55
-            };
-            const res = await route.fetch({ postData: JSON.stringify(patchedBody) });
-            await route.fulfill({ response: res });
-          } else {
-            await route.continue();
-          }
-        });
-
         await performLogin(
           page6,
           dummyLogger,
@@ -2211,19 +2176,32 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         }
 
         // 11. Klik Kirim Permohonan & Generate BAST (#button-pengajuan-form-submit)
-        const postPromise = page6.waitForResponse(
-          (res) => res.url().includes('/api/v1/lid-access-requests') && !res.url().includes('/signature') && res.request().method() === 'POST',
-          { timeout: 65000 }
-        );
-
         const submitAksesBtn = page6.locator('#button-pengajuan-form-submit').first();
         await submitAksesBtn.scrollIntoViewIfNeeded().catch(() => { });
-        await submitAksesBtn.click();
 
-        const postRes = await postPromise;
-        const postJson = await postRes.json().catch(() => ({}));
-        if (postRes.status() !== 201 && !postJson?.success) {
-          throw new Error(`Gagal menyimpan permohonan akses data: HTTP ${postRes.status()} - ${JSON.stringify(postJson)}`);
+        let postRes: any = null;
+        let postJson: any = {};
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          const postPromise = page6.waitForResponse(
+            (res) => res.url().includes('/api/v1/lid-access-requests') && !res.url().includes('/signature') && res.request().method() === 'POST',
+            { timeout: 65000 }
+          );
+          await submitAksesBtn.click();
+          postRes = await postPromise;
+          postJson = await postRes.json().catch(() => ({}));
+          if (postRes.status() === 201 || postRes.ok() || postJson?.success) {
+            break;
+          }
+          if ([405, 502, 503, 504].includes(postRes.status()) && attempt < 2) {
+            console.log(`   ⚠️  POST /api/v1/lid-access-requests menerima HTTP ${postRes.status()}, mencoba ulang (attempt ${attempt + 1})...`);
+            await page6.waitForTimeout(2000);
+            continue;
+          }
+          break;
+        }
+
+        if (postRes.status() !== 201 && !postRes.ok() && !postJson?.success) {
+          throw new Error(`Gagal menyimpan permohonan akses data (${postRes.url()}): HTTP ${postRes.status()} - ${JSON.stringify(postJson)}`);
         }
 
         createdAccessRequestId = postJson?.data?.id || '';
