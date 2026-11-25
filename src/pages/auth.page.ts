@@ -155,44 +155,52 @@ export async function performLogin(
   await page.waitForTimeout(2000);
 
   // 5. SCROLL TERMS & KETENTUAN JIKA MUNCUL LALU KLIK CONTINUE
-  await page.evaluate(() => {
-    const all = Array.from(document.querySelectorAll('*'));
-    all.forEach((el) => {
-      const style = window.getComputedStyle(el);
-      if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollHeight > el.clientHeight) {
-        el.scrollTop = el.scrollHeight;
-        el.dispatchEvent(new Event('scroll', { bubbles: true }));
+  const termsDialog = page.locator('[role="dialog"]');
+  const hasTermsDialog = await termsDialog
+    .first()
+    .waitFor({ state: 'visible', timeout: 6000 })
+    .then(() => true)
+    .catch(() => false);
+  if (hasTermsDialog) {
+    console.log('[performLogin] Terms dialog terdeteksi ➔ Menggulir dokumen ketentuan...');
+    await page.evaluate(() => {
+      const d = document.querySelector('[role="dialog"]');
+      const ps = d?.querySelectorAll('p, li');
+      if (ps && ps.length > 0) {
+        ps[ps.length - 1].scrollIntoView();
       }
-    });
-  });
-  await page.waitForTimeout(1000);
+    }).catch(() => {});
+    await page.waitForTimeout(1000);
 
-  const continueBtn = page.locator('button:has-text("Continue")').first();
-  if (await continueBtn.isVisible().catch(() => false)) {
-    console.log('[performLogin] Terms dialog terdeteksi ➔ Mengklik tombol Continue...');
-    await continueBtn.click();
-    await page.waitForTimeout(2000);
+    const continueBtn = page.locator('[role="dialog"] button:has-text("Continue")').first();
+    if (await continueBtn.isVisible().catch(() => false)) {
+      console.log('[performLogin] Mengklik tombol Continue...');
+      await continueBtn.click().catch(async () => {
+        await continueBtn.click({ force: true });
+      });
+      await page.waitForTimeout(4000);
+    }
   }
 
-  // 6. CEK APAKAH MUNCUL PESAN KESALAHAN LOGIN YANG SEBENARNYA (HANYA JIKA MASIH DI HALAMAN LOGIN)
+  // 6. TUNGGU REDIRECT KELUAR DARI HALAMAN LOGIN
+  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+
+  // 7. JIKA MASIH DI HALAMAN LOGIN, CEK APAKAH MUNCUL PESAN KESALAHAN FORM LOGIN
   if (page.url().includes('/login')) {
     const errorAlert = page
-      .locator('[role="alert"]:not(#__next-route-announcer__), .text-destructive:not(button), .text-red-500, p:has-text("salah"), p:has-text("tidak sesuai"), p:has-text("gagal")')
+      .locator('form [role="alert"], form .text-destructive, form .text-red-500, p.text-destructive, p:has-text("salah")')
       .first();
 
     if (await errorAlert.isVisible().catch(() => false)) {
       const errorText = (await errorAlert.innerText().catch(() => '')).trim();
-      if (errorText.length > 0 && !errorText.toLowerCase().includes('terms') && !errorText.toLowerCase().includes('syarat')) {
+      if (errorText.length > 0 && !errorText.toLowerCase().includes('terms') && !errorText.toLowerCase().includes('ketentuan') && !errorText.toLowerCase().includes('ganti kerugian')) {
         throw new Error(
           `Login GAGAL untuk ${credentials.username}: "${errorText}". Periksa username dan password di file .env.`
         );
       }
     }
   }
-
-  // 7. TUNGGU REDIRECT KELUAR DARI HALAMAN LOGIN
-  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(1500);
 
   // 8. TANGANI POPUP PERINGATAN KATA SANDI (KLIK MENGERTI LALU JEDA 2-4 DETIK)
   await safeDismissUnexpectedPopups(page, logger, moduleCode);

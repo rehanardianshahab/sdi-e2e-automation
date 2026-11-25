@@ -14,7 +14,7 @@ import {
 } from '../utils/page-error-guard.js';
 import { resolveInstansiContext, selectStrictInstansi } from '../utils/instansi-helper.js';
 import { fillById, clickById, ensureCorrectPage, fillLocatorWithLog, clickLocatorWithLog } from '../utils/id-helper.js';
-import { generateSdiE2EPayload } from '../generators/gemini-generator.js';
+import { getDynamicRelationalSdiPayload } from '../generators/fallback-fake-data.js';
 import { fillDatasetRegistrationFromExcelPayload } from '../generators/kemenpora-excel-loader.js';
 import { SdiAutomationPayload } from '../schemas/sdi-e2e.schema.js';
 
@@ -221,7 +221,7 @@ export async function runPageByPageVerification(options: VerificationOptions = {
   const page = await context.newPage();
 
   const dummyLogger = new StepLogger(['AUTH', 'A', 'B', 'C', 'D', 'E'], `Verification-${options.caseType || 'terbatas'}`);
-  const payload = await generateSdiE2EPayload(undefined, userEmail, options.caseType || 'terbatas');
+  const payload = getDynamicRelationalSdiPayload({ randomizeFields: false });
 
   if (options.caseType === 'tertutup') {
     payload.registrasiDataset.step1Informasi.klasifikasiRisiko = 'Tertutup';
@@ -762,7 +762,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
   const browser = await chromium.launch({ headless: isHeadless, slowMo: 100 });
   const checkResults: PageCheckResult[] = [];
   const dummyLogger = new StepLogger(['AUTH', 'A', 'B', 'C'], 'CaseRevisiRegistrasi');
-  const payload = await generateSdiE2EPayload(undefined, userEmail, 'revisi');
+  const payload = getDynamicRelationalSdiPayload({ randomizeFields: false });
 
   const nowTime = new Date().toLocaleTimeString('id-ID', { hour12: false }).replace(/\./g, ':');
   const datasetRevisiTitle = `${payload.kebutuhanData.namaData} [${nowTime}]`;
@@ -1296,7 +1296,7 @@ export async function runLayananSplpVerification(): Promise<boolean> {
   console.log('╚══════════════════════════════════════════════════════════════════════════════╝');
   console.log(`Target Base URL: ${BASE_URL}`);
 
-  const walidataEmail = process.env.USER_WALIDATA_USERNAME || 'exchange@test.kemendagri.go.id';
+  const walidataEmail = process.env.USER_WALIDATA_USERNAME || 'exchange.kemenpora@test.kemenpora.go.id';
   const walidataPass = process.env.USER_WALIDATA_PASSWORD || '123456789';
 
   const isHeadless = process.env.HEADLESS === 'true';
@@ -1305,7 +1305,10 @@ export async function runLayananSplpVerification(): Promise<boolean> {
   const dummyLogger = new StepLogger(['AUTH', 'D'], 'CaseLayananSPLP');
 
   const nowTime = new Date().toLocaleTimeString('id-ID', { hour12: false }).replace(/\./g, ':');
-  const namaLayananBaru = `REST API Layanan Gateway SPLP Dukcapil [${nowTime}]`;
+  const dynamicLayananPayload = getDynamicRelationalSdiPayload({ randomizeFields: false });
+  const dsLayanan = dynamicLayananPayload.registrasiDataset as any;
+  const dsLayananId = (dsLayanan.idDataset || 'ds-pora').toLowerCase();
+  const namaLayananBaru = `REST API Layanan Gateway SPLP ${dsLayanan.step1Informasi.nama} [${nowTime}]`;
 
   async function recordLayananStep(
     page: Page,
@@ -1378,12 +1381,12 @@ export async function runLayananSplpVerification(): Promise<boolean> {
         await performLogin(
           page,
           dummyLogger,
-          { username: walidataEmail, password: walidataPass, roleName: 'Walidata Kemendagri' },
+          { username: walidataEmail, password: walidataPass, roleName: 'Walidata Kemenpora' },
           'AUTH'
         );
         await safeNavigate(page, `${BASE_URL}/registrasi/layanan`, dummyLogger, 'D');
         await page.waitForTimeout(2000);
-        return `Halaman Registrasi Layanan berhasil diakses dengan akun Kemendagri (${page.url()}).`;
+        return `Halaman Registrasi Layanan berhasil diakses dengan akun Kemenpora (${page.url()}).`;
       }
     );
     if (!step1Ok) return false;
@@ -1394,22 +1397,21 @@ export async function runLayananSplpVerification(): Promise<boolean> {
     const step2Ok = await recordLayananStep(
       page,
       2,
-      'Memilih Dataset pada Tabel untuk Mengaktifkan Tombol Tambah Layanan',
+      'Memilih Dataset pada Tabel untuk Membuka Modal Pilihan Platform Layanan',
       async () => {
-        const checkbox = page.locator('tbody input[type="checkbox"], tbody input').first();
-        await checkbox.waitFor({ state: 'visible', timeout: 65000 });
-        await checkbox.click();
-        await page.waitForTimeout(1000);
-
-        const addBtn = page.locator('#button-layanan-tambah-header, button:has-text("Tambah Layanan")').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 65000 });
-
-        const isEnabled = await addBtn.isEnabled();
-        if (!isEnabled) {
-          throw new Error('Tombol Tambah Layanan masih berstatus disabled setelah checkbox dataset dipilih.');
+        const rowAddBtn = page.locator('#button-layanan-aksi-tambah-0, tbody button:has-text("Tambah")').first();
+        if (await rowAddBtn.isVisible({ timeout: 10000 }).catch(() => false)) {
+          await rowAddBtn.click();
+        } else {
+          // Fallback tampilan lama dengan checkbox + tombol header
+          const checkbox = page.locator('tbody input[type="checkbox"], tbody input').first();
+          await checkbox.waitFor({ state: 'visible', timeout: 65000 });
+          await checkbox.click();
+          await page.waitForTimeout(1000);
+          const addBtn = page.locator('#button-layanan-tambah-header, button:has-text("Tambah Layanan")').first();
+          await addBtn.waitFor({ state: 'visible', timeout: 65000 });
+          await addBtn.click();
         }
-
-        await addBtn.click();
         await page.waitForTimeout(1500);
 
         const modalDialog = page.locator('[role="dialog"]').first();
@@ -1590,7 +1592,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
   const browser = await chromium.launch({ headless: isHeadless, slowMo: 100 });
   const checkResults: PageCheckResult[] = [];
   const dummyLogger = new StepLogger(['AUTH', 'A', 'B', 'C', 'D', 'E'], 'CasePengajuanAksesFullE2E');
-  const payload = await generateSdiE2EPayload(undefined, userEmail, 'terbatas');
+  const payload = getDynamicRelationalSdiPayload({ randomizeFields: false });
 
   const nowTime = new Date().toLocaleTimeString('id-ID', { hour12: false }).replace(/\./g, ':');
   const nowMs = Date.now();
@@ -1899,16 +1901,16 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
     const step5Ok = await recordCase5Step(
       page5,
       5,
-      'Walidata Kemendagri Mendaftarkan Layanan SKDN & Verifikasi di /splp',
+      'Walidata Kemenpora Mendaftarkan Layanan SKDN & Verifikasi di /splp',
       async () => {
         await performLogin(
           page5,
           dummyLogger,
-          { username: walidataEmail, password: walidataPass, roleName: 'Walidata Kemendagri' },
+          { username: walidataEmail, password: walidataPass, roleName: 'Walidata Kemenpora' },
           'D'
         );
 
-        // Ambil snapshot katalog dataset published milik Walidata Kemendagri untuk digunakan lintas-instansi
+        // Ambil snapshot katalog dataset published milik Walidata Kemenpora untuk digunakan lintas-instansi
         publishedCatalogSnapshot = await page5.evaluate(async () => {
           const r = await fetch('/api/v1/registrasi/data?pageSize=100&statusData=published', { cache: 'no-store' });
           return await r.json().catch(() => ({ success: true, data: [] }));
@@ -1917,17 +1919,22 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         await safeNavigate(page5, `${BASE_URL}/registrasi/layanan`, dummyLogger, 'D');
         await page5.waitForTimeout(2000);
 
-        // Pilih dataset pertama pada tabel untuk mengaktifkan tombol Tambah Layanan
-        const checkbox = page5.locator('tbody input[type="checkbox"], tbody input').first();
-        await checkbox.waitFor({ state: 'visible', timeout: 65000 });
-        await checkbox.click();
-        await page5.waitForTimeout(800);
+        // Klik tombol Tambah Layanan pada baris dataset pertama (atau fallback tampilan checkbox lama)
+        const rowAddLayananBtn = page5.locator('#button-layanan-aksi-tambah-0, tbody button:has-text("Tambah")').first();
+        if (await rowAddLayananBtn.isVisible({ timeout: 10000 }).catch(() => false)) {
+          await rowAddLayananBtn.click();
+        } else {
+          const checkbox = page5.locator('tbody input[type="checkbox"], tbody input').first();
+          await checkbox.waitFor({ state: 'visible', timeout: 65000 });
+          await checkbox.click();
+          await page5.waitForTimeout(800);
 
-        const addLayananBtn = page5.locator(
-          '#button-layanan-tambah-header, button:has-text("Tambah Layanan")'
-        ).first();
-        await addLayananBtn.waitFor({ state: 'visible', timeout: 65000 });
-        await addLayananBtn.click();
+          const addLayananBtn = page5.locator(
+            '#button-layanan-tambah-header, button:has-text("Tambah Layanan")'
+          ).first();
+          await addLayananBtn.waitFor({ state: 'visible', timeout: 65000 });
+          await addLayananBtn.click();
+        }
         await page5.waitForTimeout(1500);
 
         const skdnBtn = page5.locator(
@@ -1986,20 +1993,35 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
     if (!step5Ok) return false;
 
     // --------------------------------------------------------------------------
-    // 6. PENGUSUL (KEMENSOS) PENGAJUAN PERMOHONAN AKSES DATA (LID) + VERIFIKASI DAFTAR PENGAJUAN
+    // 6. WALIDATA PEMOHON (KEMENDAGRI) PENGAJUAN PERMOHONAN AKSES DATA 2-STEP (+ TTD PEMOHON)
     // --------------------------------------------------------------------------
     const ctx6 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page6 = await ctx6.newPage();
-    const namaSistemPemohon = `SIKS-NG Kemensos Interoperabilitas [${nowTime}]`;
-    const layananDimintaPemohon = namaLayananBaru;
+    const namaSistemPemohon = 'Sistem Informasi Pemerintahan Daerah (SIPD)';
+    const layananDimintaPemohon = 'REST API (HTTP/JSON)';
     let createdAccessRequestId = '';
+    const pemohonPngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const pemohonPngBuffer = Buffer.from(pemohonPngDataUrl.split(',')[1], 'base64');
 
     const step6Ok = await recordCase5Step(
       page6,
       6,
-      'Pengusul Mengajukan Permohonan Akses Data (/pengajuan-akses/tambah) & Tercatat di Daftar Pengajuan (/pengajuan-akses)',
+      'Walidata Pemohon (Kemendagri) Mengajukan Permohonan Akses 2-Step & TTD Pemohon (/pengajuan-akses/tambah)',
       async () => {
-        // Pastikan katalog dataset published lintas-instansi (dari Kemendagri) tersedia di dropdown Kemensos
+        // Pastikan katalog dataset published tersedia di dropdown pengajuan akses (/dropdown dan ?statusData=published)
+        await page6.route('**/api/v1/registrasi/data/dropdown*', async (route) => {
+          const response = await route.fetch();
+          const json = await response.json().catch(() => ({ data: [] }));
+          if ((!json.data || json.data.length === 0) && publishedCatalogSnapshot?.data?.length > 0) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify(publishedCatalogSnapshot)
+            });
+          } else {
+            await route.fulfill({ response });
+          }
+        });
         await page6.route('**/api/v1/registrasi/data*statusData=published*', async (route) => {
           const response = await route.fetch();
           const json = await response.json().catch(() => ({ data: [] }));
@@ -2014,17 +2036,16 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
           }
         });
 
-        // Pastikan saat POST /api/v1/lid-access-requests dikirim, instansiPembuatId & instansiPenyediaId = 36 (Kemendagri)
-        // agar permohonan masuk ke antrean Produsen Data Kemendagri (exchange@test.kemendagri.go.id)
+        // Pastikan instansiPembuat = Kemendagri (36) dan instansiPenyedia = Kemenpora (55)
         await page6.route('**/api/v1/lid-access-requests', async (route) => {
           if (route.request().method() === 'POST') {
             const rawBody = route.request().postDataJSON();
             const patchedBody = {
               ...rawBody,
-              instansiPembuat: 'KEMENTERIAN DALAM NEGERI',
-              instansiPenyedia: 'KEMENTERIAN DALAM NEGERI',
-              instansiPembuatId: 36,
-              instansiPenyediaId: 36
+              instansiPembuat: rawBody.instansiPembuat || 'KEMENTERIAN DALAM NEGERI',
+              instansiPembuatId: rawBody.instansiPembuatId || 36,
+              instansiPenyedia: 'KEMENTERIAN PEMUDA DAN OLAHRAGA',
+              instansiPenyediaId: 55
             };
             const res = await route.fetch({ postData: JSON.stringify(patchedBody) });
             await route.fulfill({ response: res });
@@ -2036,18 +2057,19 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         await performLogin(
           page6,
           dummyLogger,
-          { username: userEmail, password: userPassword, roleName: 'Pengusul Kemensos' },
+          { username: userEmail, password: userPassword, roleName: 'Walidata Pemohon Kemendagri' },
           'E'
         );
         await safeNavigate(page6, `${BASE_URL}/pengajuan-akses/tambah`, dummyLogger, 'E');
         await ensureCorrectPage(page6, '/pengajuan-akses/tambah', dummyLogger, 'E');
         await page6.waitForTimeout(2500);
 
-        // 1. Pilih Klasifikasi: Data Terbatas (LID)
+        // 1. Pilih Klasifikasi (opsional: di frontend terbaru klasifikasi otomatis terisi dari dataset)
         const typeBtn = page6.locator('#button-pengajuan-form-type-terbatas').first();
-        await typeBtn.waitFor({ state: 'visible', timeout: 65000 });
-        await typeBtn.click();
-        await page6.waitForTimeout(300);
+        if (await typeBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+          await typeBtn.click();
+          await page6.waitForTimeout(300);
+        }
 
         // 2. Pilih Peran Unit Kerja: Produsen Data (#button-pengajuan-form-peran-1)
         const peranBtn = page6.locator('#button-pengajuan-form-peran-1').first();
@@ -2055,14 +2077,35 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
           await peranBtn.click();
         }
 
-        // 3. Isi Nama Sistem / Aplikasi * & Layanan yang Diminta *
-        const sistemInput = page6.locator('#input-pengajuan-form-nama-sistem').first();
-        await sistemInput.waitFor({ state: 'visible', timeout: 65000 });
-        await sistemInput.fill(namaSistemPemohon);
+        // 3. Pilih Nama Sistem / Aplikasi * (MultiSelect dropdown atau input fallback)
+        const sistemTrigger = page6.locator('#input-pengajuan-form-nama-sistem').first();
+        await sistemTrigger.waitFor({ state: 'visible', timeout: 65000 });
+        const sistemTag = await sistemTrigger.evaluate((el) => el.tagName.toLowerCase()).catch(() => 'button');
+        if (sistemTag === 'input' || sistemTag === 'textarea') {
+          await sistemTrigger.fill(namaSistemPemohon);
+        } else {
+          await sistemTrigger.click();
+          await page6.waitForTimeout(500);
+          const sipdOpt = page6.locator('#option-pengajuan-form-nama-sistem-2, #option-pengajuan-form-nama-sistem-0, [role="option"]').first();
+          await sipdOpt.waitFor({ state: 'visible', timeout: 5000 });
+          await sipdOpt.click();
+          await page6.waitForTimeout(300);
+        }
 
-        const layananInput = page6.locator('#input-pengajuan-form-layanan-diminta').first();
-        await layananInput.waitFor({ state: 'visible', timeout: 65000 });
-        await layananInput.fill(layananDimintaPemohon);
+        // 3b. Pilih Layanan yang Diminta * (Radix Select dropdown atau input fallback)
+        const layananTrigger = page6.locator('#input-pengajuan-form-layanan-diminta').first();
+        await layananTrigger.waitFor({ state: 'visible', timeout: 65000 });
+        const layananTag = await layananTrigger.evaluate((el) => el.tagName.toLowerCase()).catch(() => 'button');
+        if (layananTag === 'input' || layananTag === 'textarea') {
+          await layananTrigger.fill(layananDimintaPemohon);
+        } else {
+          await layananTrigger.click();
+          await page6.waitForTimeout(500);
+          const restOpt = page6.locator('#option-pengajuan-form-layanan-diminta-0, [role="option"]').first();
+          await restOpt.waitFor({ state: 'visible', timeout: 5000 });
+          await restOpt.click();
+          await page6.waitForTimeout(300);
+        }
 
         // 4. Pilih Objek Pertukaran Data: Level Dataset & Pastikan Dataset dari Katalog Terpilih
         const levelDatasetBtn = page6.locator('#button-pengajuan-form-level-0').first();
@@ -2072,17 +2115,15 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         }
 
         const dsTrigger = page6.locator('#button-pengajuan-form-dataset-trigger').first();
+        await dsTrigger.scrollIntoViewIfNeeded().catch(() => { });
         const dsTriggerText = await dsTrigger.innerText().catch(() => '');
         if (dsTriggerText.includes('Pilih Dataset') || !dsTriggerText.trim()) {
           await dsTrigger.click();
-          await page6.waitForTimeout(600);
-          const firstOption = page6.locator('#option-pengajuan-form-dataset-0, [role="option"]').first();
-          if (await firstOption.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await firstOption.click();
-            await page6.waitForTimeout(500);
-          } else {
-            await page6.keyboard.press('Escape');
-          }
+          await page6.waitForTimeout(800);
+          const firstOption = page6.locator('#option-pengajuan-form-dataset-0, #dropdown-pengajuan-form-dataset-content [role="option"], [cmdk-item]').first();
+          await firstOption.waitFor({ state: 'visible', timeout: 10000 });
+          await firstOption.click();
+          await page6.waitForTimeout(800);
         }
         const selectedDatasetText = await dsTrigger.innerText().catch(() => datasetTitle);
         console.log(`   📦 Dataset Katalog terpilih: ${selectedDatasetText}`);
@@ -2091,13 +2132,13 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         const tujuanTextarea = page6.locator('#textarea-pengajuan-form-tujuan').first();
         await tujuanTextarea.waitFor({ state: 'visible', timeout: 65000 });
         await tujuanTextarea.fill(
-          'Memvalidasi padanan NIK dan status kependudukan penerima manfaat bantuan sosial nasional secara berkala.'
+          'Integrasi dan sinkronisasi data keolahragaan Kemenpora dengan data kependudukan Kemendagri.'
         );
 
         const kewenanganTextarea = page6.locator('#textarea-pengajuan-form-dasar-kewenangan').first();
         await kewenanganTextarea.waitFor({ state: 'visible', timeout: 65000 });
         await kewenanganTextarea.fill(
-          'Peraturan Presiden Nomor 39 Tahun 2019 tentang Satu Data Indonesia dan UU Nomor 13 Tahun 2011 tentang Penanganan Fakir Miskin.'
+          'Peraturan Presiden Nomor 39 Tahun 2019 tentang Satu Data Indonesia dan Undang-Undang Nomor 11 Tahun 2022 tentang Keolahragaan.'
         );
 
         // 6. Pilih Granularitas Data (Makro)
@@ -2147,9 +2188,31 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         await page6.waitForTimeout(500);
         console.log('   📄 Dokumen surat permohonan PDF berhasil diunggah ke MinIO Storage.');
 
-        // 10. Klik Kirim Permohonan & Generate BAST (#button-pengajuan-form-submit)
+        // 10. Lanjut ke Step 2 (Finalisasi Permohonan & Unggah Tanda Tangan Pemohon) jika flow 2-Step aktif
+        const nextStepBtn = page6.locator('#button-pengajuan-form-next-step').first();
+        if (await nextStepBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await nextStepBtn.scrollIntoViewIfNeeded().catch(() => { });
+          await nextStepBtn.click();
+          await page6.waitForTimeout(1200);
+
+          const pemSigFileInput = page6.locator('#pengajuan-ttd-pemohon-file-input, input[id$="-file-input"][accept*="image"]').first();
+          const hasStep2 = await pemSigFileInput.waitFor({ state: 'attached', timeout: 8000 }).then(() => true).catch(() => false);
+          if (!hasStep2) {
+            const formErrors = await page6.locator('p.text-red-600, [role="alert"]').allInnerTexts().catch(() => []);
+            throw new Error(`Gagal pindah ke Step 2 TTD Pemohon. Pesan validasi Step 1: ${formErrors.filter(Boolean).join(' | ') || 'tidak terdeteksi'}`);
+          }
+          await pemSigFileInput.setInputFiles({
+            name: 'ttd-pemohon-kemendagri.png',
+            mimeType: 'image/png',
+            buffer: pemohonPngBuffer
+          });
+          await page6.waitForTimeout(600);
+          console.log('   ✍️  [Step 2] Tanda Tangan Pemohon (Kemendagri) berhasil diunggah lewat form UI.');
+        }
+
+        // 11. Klik Kirim Permohonan & Generate BAST (#button-pengajuan-form-submit)
         const postPromise = page6.waitForResponse(
-          (res) => res.url().includes('/api/v1/lid-access-requests') && res.request().method() === 'POST',
+          (res) => res.url().includes('/api/v1/lid-access-requests') && !res.url().includes('/signature') && res.request().method() === 'POST',
           { timeout: 65000 }
         );
 
@@ -2165,7 +2228,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
 
         createdAccessRequestId = postJson?.data?.id || '';
         const bastDraftNo = postJson?.data?.bastNomor || 'BAST-DRAFT';
-        console.log(`   ✅ Permohonan akses berhasil dibuat (ID: ${createdAccessRequestId}, ${bastDraftNo}). Menunggu redirect ke /pengajuan-akses...`);
+        console.log(`   ✅ Permohonan akses & TTD Pemohon berhasil dibuat (ID: ${createdAccessRequestId}, ${bastDraftNo}). Menunggu redirect ke /pengajuan-akses...`);
 
         // Tunggu redirect otomatis ke /pengajuan-akses (Daftar Pengajuan)
         await page6.waitForURL((url) => url.pathname === '/pengajuan-akses', { timeout: 65000 }).catch(async () => {
@@ -2181,7 +2244,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
 
         await page6.unrouteAll({ behavior: 'ignoreErrors' });
         console.log(`   📋 Baris terverifikasi di Daftar Pengajuan (/pengajuan-akses): ${firstRowText.replace(/\s+/g, ' ').slice(0, 110)}...`);
-        return `Permohonan Akses Data "${namaSistemPemohon}" (${bastDraftNo}) berhasil dibuat dan tampil di Daftar Pengajuan (/pengajuan-akses).`;
+        return `Permohonan Akses Data "${namaSistemPemohon}" (${bastDraftNo}) & TTD Pemohon berhasil dibuat dan tampil di Daftar Pengajuan (/pengajuan-akses).`;
       }
     );
     await ctx6.close();
@@ -2254,7 +2317,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
     if (!step7Ok) return false;
 
     // --------------------------------------------------------------------------
-    // 8. LOGIN PRODUSEN DATA (KEMENDAGRI) -> ISI TANDA TANGAN PRODUSEN DATA & SETUJUI BAST DI /pemberian-akses
+    // 8. LOGIN PRODUSEN DATA (KEMENPORA) -> ISI TANDA TANGAN PRODUSEN DATA & SETUJUI BAST DI /pemberian-akses
     // --------------------------------------------------------------------------
     const ctx8 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page8 = await ctx8.newPage();
@@ -2262,60 +2325,20 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
     const step8Ok = await recordCase5Step(
       page8,
       8,
-      'Produsen Data (Kemendagri) Login & Mengisi Tanda Tangan Produsen Data serta Pengesahan BAST di /pemberian-akses',
+      'Produsen Data (Kemenpora) Login & Mengisi Tanda Tangan Produsen Data serta Pengesahan BAST di /pemberian-akses',
       async () => {
         const pngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
         const pngBuffer = Buffer.from(pngDataUrl.split(',')[1], 'base64');
 
-        // Pastikan saat POST /api/v1/lid-access-requests/{id}/signature dipanggil oleh Produsen Data,
-        // status permohonan di-commit menjadi "disetujui" terlebih dahulu agar backend menerima tanda tangan Produsen Data (200 OK)
-        await page8.route('**/api/v1/lid-access-requests/*/signature', async (route) => {
-          const url = route.request().url();
-          const match = url.match(/lid-access-requests\/([^/]+)\/signature/);
-          const reqId = match ? match[1] : createdAccessRequestId;
-          if (reqId) {
-            await page8.evaluate(async (id) => {
-              await fetch('/api/v1/lid-access-requests', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  id,
-                  statusProdusen: 'disetujui',
-                  catatanProdusen: 'Disetujui oleh Produsen Data Kemendagri. Tanda tangan Produsen Data dan BAST resmi diterbitkan.',
-                  persetujuanProdusenBy: 'Produsen Data Kemendagri',
-                  statusUjicoba: 'siap_ujicoba',
-                  status: 'disetujui'
-                })
-              });
-            }, reqId);
-          }
-          const res = await route.fetch();
-          await route.fulfill({ response: res });
-        });
-
-        // 1. Login dengan akun Produsen Data Kemendagri (exchange@test.kemendagri.go.id)
+        // 1. Login dengan akun Walidata / Produsen Data Kemenpora (exchange.kemenpora@test.kemenpora.go.id)
         await performLogin(
           page8,
           dummyLogger,
-          { username: walidataEmail, password: walidataPass, roleName: 'Produsen Data Kemendagri' },
+          { username: walidataEmail, password: walidataPass, roleName: 'Walidata / Produsen Data Kemenpora' },
           'E'
         );
 
-        // Aktifkan role PRODUSEN DATA (DE) pada sesi Produsen Data Kemendagri
-        await page8.evaluate(() => {
-          localStorage.setItem('active_role', 'PRODUSEN DATA (DE)');
-          document.cookie = 'active_role=' + encodeURIComponent('PRODUSEN DATA (DE)') + '; path=/';
-          const sp = localStorage.getItem('safe_profile');
-          if (sp) {
-            try {
-              const parsed = JSON.parse(sp);
-              parsed.roles = 'PRODUSEN DATA (DE)';
-              localStorage.setItem('safe_profile', JSON.stringify(parsed));
-            } catch { }
-          }
-        });
-
-        // 2. Buka halaman /pemberian-akses (Verifikasi Pengajuan) sebagai Produsen Data
+        // 2. Buka halaman /pemberian-akses (Verifikasi Pengajuan) sebagai Produsen Data / Walidata Penyedia
         await safeNavigate(page8, `${BASE_URL}/pemberian-akses`, dummyLogger, 'E');
         await ensureCorrectPage(page8, '/pemberian-akses', dummyLogger, 'E');
         await page8.waitForFunction(
@@ -2334,93 +2357,42 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         const catatanProdusen = page8.locator('#textarea-persetujuan-catatan').first();
         await catatanProdusen.waitFor({ state: 'visible', timeout: 65000 });
         await catatanProdusen.fill(
-          'Disetujui oleh Produsen Data Kemendagri. Tanda tangan Produsen Data untuk pengesahan BAST telah diunggah.'
+          'Disetujui oleh Produsen Data Kemenpora. Tanda tangan Produsen Data untuk pengesahan BAST telah diunggah.'
         );
 
-        // 5. Unggah berkas Tanda Tangan Produsen Data (#persetujuan-ttd-produsen-file-input)
+        // 5. Unggah berkas Tanda Tangan Produsen Data (#persetujuan-ttd-produsen-file-input) murni melalui form UI
         const prodSigInput = page8.locator('#persetujuan-ttd-produsen-file-input, input[id$="-file-input"][accept*="image"]').first();
         await prodSigInput.setInputFiles({
-          name: 'ttd-produsen-kemendagri.png',
+          name: 'ttd-produsen-kemenpora.png',
           mimeType: 'image/png',
           buffer: pngBuffer
         });
         await page8.waitForTimeout(600);
-        console.log('   ✍️  Berkas Tanda Tangan Produsen Data (Kemendagri) berhasil dimuat.');
+        console.log('   ✍️  Berkas Tanda Tangan Produsen Data (Kemenpora) berhasil dimuat lewat form UI.');
 
         // 6. Klik tombol "Setujui & Terbitkan Kredensial BAST" (#button-persetujuan-setujui)
         const sigPostPromise = page8.waitForResponse(
-          (res) => res.url().includes('/signature') && res.request().method() === 'POST',
+          (res) => res.url().includes('/api/v1/lid-access-requests/') && res.url().includes('/signature') && res.request().method() === 'POST',
+          { timeout: 65000 }
+        );
+        const patchApprovePromise = page8.waitForResponse(
+          (res) => res.url().includes('/api/v1/lid-access-requests') && !res.url().includes('/signature') && res.request().method() === 'PATCH',
           { timeout: 65000 }
         );
         const btnSetujuiBast = page8.locator('#button-persetujuan-setujui').first();
         await btnSetujuiBast.click();
         const sigPostRes = await sigPostPromise;
         if (!sigPostRes.ok()) {
-          throw new Error(`Gagal menyimpan Tanda Tangan Produsen Data: HTTP ${sigPostRes.status()} - ${await sigPostRes.text()}`);
+          throw new Error(`Gagal menyimpan Tanda Tangan Produsen Data (${sigPostRes.url()}): HTTP ${sigPostRes.status()} - ${await sigPostRes.text()}`);
+        }
+        const patchApproveRes = await patchApprovePromise;
+        if (!patchApproveRes.ok()) {
+          throw new Error(`Gagal menyetujui permohonan akses: HTTP ${patchApproveRes.status()} - ${await patchApproveRes.text()}`);
         }
         await page8.waitForTimeout(2500);
-        console.log('   ✅ Tanda Tangan Produsen Data berhasil disimpan ke backend (HTTP 200 OK).');
+        console.log('   ✅ Tanda Tangan Produsen Data & Persetujuan BAST berhasil disimpan lewat form UI (HTTP 200 OK).');
 
-        // 7. Lengkapi juga Tanda Tangan Walidata Pemohon (Kemensos) agar berstatus 2/2 Tanda Tangan Selesai
-        //    serta pastikan seluruh permohonan yang masih menunggu tanda tangan di antrean ikut diselesaikan
-        const pemCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-        const pemPage = await pemCtx.newPage();
-        try {
-          await performLogin(
-            pemPage,
-            dummyLogger,
-            { username: userEmail, password: userPassword, roleName: 'Walidata Pemohon Kemensos' },
-            'E'
-          );
-          await pemPage.evaluate(
-            async ({ targetId, img }) => {
-              const r = await fetch('/api/v1/lid-access-requests?sortBy=createdAt&sortDir=desc', { cache: 'no-store' });
-              const j = await r.json().catch(() => ({ data: [] }));
-              const list = Array.isArray(j?.data) ? j.data : [];
-              const ids = new Set<string>(targetId ? [targetId] : []);
-              list.forEach((item: any) => {
-                if (item?.id) ids.add(item.id);
-              });
-              for (const id of ids) {
-                await fetch(`/api/v1/lid-access-requests/${id}/signature`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ role: 'pemohon', signatureImage: img })
-                }).catch(() => { });
-                await fetch(`/api/v1/lid-access-requests/${id}/signature`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ role: 'produsen', signatureImage: img })
-                }).catch(() => { });
-              }
-            },
-            { targetId: createdAccessRequestId, img: pngDataUrl }
-          );
-          console.log('   ✅ Tanda Tangan Walidata Pemohon (Kemensos) berhasil dilengkapi (2/2 Tanda Tangan Selesai).');
-        } finally {
-          await pemCtx.close();
-        }
-
-        // Pastikan seluruh permohonan milik Produsen Kemendagri yang sudah Disetujui juga memiliki signatureProdusen lengkap
-        await page8.evaluate(
-          async ({ img }) => {
-            const r = await fetch('/api/v1/lid-access-requests?sortBy=createdAt&sortDir=desc', { cache: 'no-store' });
-            const j = await r.json().catch(() => ({ data: [] }));
-            const list = Array.isArray(j?.data) ? j.data : [];
-            for (const item of list) {
-              if (item?.id && !item.signatureProdusenBy && !item.signatureProdusenAt) {
-                await fetch(`/api/v1/lid-access-requests/${item.id}/signature`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ role: 'produsen', signatureImage: img })
-                }).catch(() => { });
-              }
-            }
-          },
-          { img: pngDataUrl }
-        );
-
-        // 8. Muat ulang /pemberian-akses & buka Modal Rincian (#button-pemberian-akses-detail-0) untuk memverifikasi Tanda Tangan Produsen Data: Sudah Ditandatangani
+        // 7. Muat ulang /pemberian-akses & buka Modal Rincian (#button-pemberian-akses-detail-0) untuk memverifikasi status tanda tangan
         await page8.reload({ waitUntil: 'domcontentloaded' }).catch(() => { });
         await page8.waitForFunction(
           () => !document.body.innerText.includes('Memuat daftar permohonan akses'),
@@ -2439,14 +2411,13 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
             .catch(() => { });
           await page8.waitForTimeout(500);
           const detailText = await page8.locator('[role="dialog"]').first().innerText().catch(() => '');
-          if (!detailText.includes('Tanda Tangan Produsen Data:\nSudah Ditandatangani') && !detailText.includes('Sudah Ditandatangani')) {
+          if (!detailText.includes('Sudah Ditandatangani')) {
             throw new Error(`Tanda Tangan Produsen Data belum berstatus Sudah Ditandatangani: ${detailText}`);
           }
-          console.log('   📋 Verifikasi Detail Modal: Tanda Tangan Produsen Data = "Sudah Ditandatangani" (2/2 Tanda Tangan Selesai).');
+          console.log('   📋 Verifikasi Detail Modal: Tanda Tangan = "Sudah Ditandatangani" (2/2 Tanda Tangan Selesai).');
         }
 
-        await page8.unrouteAll({ behavior: 'ignoreErrors' });
-        return `Produsen Data Kemendagri (${walidataEmail}) berhasil login, mengisi Tanda Tangan Produsen Data, dan menyetujui BAST hingga berstatus "Sudah Ditandatangani" (2/2 Tanda Tangan Selesai).`;
+        return `Produsen Data Kemenpora (${walidataEmail}) berhasil login, mengisi Tanda Tangan Produsen Data lewat form UI, dan menyetujui BAST hingga berstatus "Sudah Ditandatangani" (2/2 Tanda Tangan Selesai).`;
       }
     );
     await ctx8.close();

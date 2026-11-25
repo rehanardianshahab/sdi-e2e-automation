@@ -1,4 +1,73 @@
 import { SdiAutomationPayload } from '../schemas/sdi-e2e.schema.js';
+import {
+  getKemenporaDatasetPayload,
+  getAllKemenporaDatasets,
+  generateRandomRelationalDatasetPayload,
+  RandomRelationalOptions,
+  relationalDatasetIds
+} from './kemenpora-mtn-data.js';
+
+export {
+  getKemenporaDatasetPayload,
+  getAllKemenporaDatasets,
+  generateRandomRelationalDatasetPayload,
+  relationalDatasetIds
+};
+
+/**
+ * Menghasilkan payload SDI E2E lengkap secara relasional dari CSV MTN Kemenpora
+ * tanpa membatasi jumlah entitas / kamus data dan tanpa mengubah field asli CSV.
+ */
+export function getDynamicRelationalSdiPayload(
+  options: RandomRelationalOptions = {}
+): SdiAutomationPayload {
+  const mergedOptions: RandomRelationalOptions = {
+    randomizeFields: false,
+    ...options
+  };
+  const ds = generateRandomRelationalDatasetPayload(mergedOptions);
+  const datasetTitle = ds.step1Informasi.nama;
+
+  return {
+    kebutuhanData: {
+      namaData: datasetTitle,
+      instansiIndikasi: 'KEMENTERIAN PEMUDA DAN OLAHRAGA',
+      produsenData: 'Asisten Deputi Tenaga dan Organisasi Olahraga Prestasi',
+      waliData: 'Pusat Data dan Sistem Informasi Kemenpora (Pusdatin Kemenpora)',
+      tujuanPengusulan: `Sinkronisasi dan integrasi data ${ds.step1Informasi.nama} Kemenpora dengan profil kependudukan daerah Kemendagri.`.slice(0, 255),
+      catatanReviewSekretariat: `Usulan kebutuhan data ${ds.step1Informasi.nama} telah diverifikasi sesuai prioritas Satu Data Indonesia dan disetujui untuk disediakan Kemenpora.`.slice(0, 255)
+    },
+    registrasiDataset: ds,
+    registrasiLayananLID: {
+      apiTitle: `Layanan Interoperabilitas Data ${ds.step1Informasi.nama} Kemenpora`.slice(0, 100),
+      apiName: `api-mtn-${ds.idDataset.toLowerCase()}-v1`,
+      apiDesc: `Layanan REST API melalui SPLP untuk pertukaran data ${ds.step1Informasi.nama} Kemenpora.`.slice(0, 255),
+      exchangeMethod: 'REST API',
+      format: 'JSON',
+      keamanan: 'Melalui Gateway SPLP (Kredensial Khusus)',
+      endpointUrl: `https://splp.layanan.go.id/kemenpora/v1/${ds.step1Informasi.nama.toLowerCase().replace(/[^a-z0-9_-]/g, '-')}`,
+      documentationUrl: `https://api-docs.kemenpora.go.id/openapi/${ds.idDataset.toLowerCase()}.json`,
+      version: '1.0.0',
+      slaAvailability: '99.9%'
+    },
+    pengajuanAksesLID: {
+      classificationType: 'terbatas',
+      peranIndex: 1,
+      peranLabel: 'Produsen Data (Mendukung produksi data resmi instansi)',
+      namaSistem: 'Sistem Informasi Pemerintahan Daerah (SIPD)',
+      layananDiminta: 'REST API (HTTP/JSON)',
+      levelData: 'dataset',
+      tujuanPenggunaan: `Menyinkronkan data ${ds.step1Informasi.nama} dari Kemenpora dengan profil kependudukan daerah di Kemendagri.`,
+      dasarKewenangan: 'Peraturan Presiden Nomor 39 Tahun 2019 tentang Satu Data Indonesia dan Undang-Undang Nomor 11 Tahun 2022 tentang Keolahragaan.',
+      granularitas: 'Makro',
+      periodeAwal: '2026-11-10',
+      periodeAkhir: '2026-11-25',
+      frekuensiAkses: '1000 request/hari',
+      metodePertukaran: 'Web Service / REST API (SPLP)',
+      komitmenKeamanan: 'Koneksi Terenkripsi TLS 1.3 via Gateway SPLP, autentikasi OAuth2 Client Credentials, IP Whitelist, dan pencatatan log audit.'
+    }
+  };
+}
 
 /**
  * Fallback data untuk Portal SDI berdasarkan DS-PORA-001 / DT-PORA-001 (olahragawan)
