@@ -1,0 +1,56 @@
+KEMENPORA - DAFTAR ENTITAS DATA (DATA ENTITY / OBJECT CLASS LIST),,,,,
+,,,,,
+ID Data,ID Dataset,Nama Entitas Data (Object Class),Definisi,Instansi dan Unit Produsen Data,Relasi Entitas Terkait
+DT-PORA-001,DS-PORA-001,olahragawan,Tabel untuk menyimpan data olahragawan,"- Asisten Deputi Tenaga dan Organisasi Olahraga Prestasi
+- IOCO
+- NPC","pelatnas_atlet
+atlet_cabor
+atlet_disabilitas
+detil_pembinaan
+atlet_pelatih
+atlet_pendidikan
+histori_prestasi
+pengukuran_skill
+pengukuran_biomotorik
+pengukuran_antro
+pengukuran_kebugaran
+pengukuran_psikologi
+pengukuran_kesehatan"
+DT-PORA-002,DS-PORA-002,tenor,Tabel untuk menyimpan data Tenaga Keolahragaan,"- Asisten Deputi Tenaga dan Organisasi Olahraga Prestasi
+- IOCO
+- NPC","atlet_pelatih
+tenor_pendidikan
+riwayat_sertifikasi
+riwayat_penugasan"
+,DS-PORA-003,lembaga,Master data lembaga keolahragaan,,
+,DS-PORA-004,level_talenta,Master data level_talenta,,
+,DS-PORA-005,pelatnas,Tabel untuk menyimpan data Pemusatan Latihan Nasional,,pelatnas_atlet
+,DS-PORA-006,reff_antro,Master data kategori pengukuran antropometri,,pengukuran_antro
+,DS-PORA-007,reff_biomotorik,Master data kategori pengukuran biomotorik,,pengukuran_biomotorik
+,DS-PORA-008,reff_kebugaran,Master data kategori pengukuran kebugaran,,pengukuran_kebugaran
+,DS-PORA-009,reff_kesehatan,Master data kategori pengukuran kesehatan,,pengukuran_kesehatan
+,DS-PORA-010,reff_psikologi,Master data kategori pengukuran psikologi,,pengukuran_psikologi
+,DS-PORA-011,reff_skill,Master data kategori pengukuran skill,,pengukuran_skill
+,DS-PORA-012,wadah_pembinaan,Master data wadah pembinaan olahragawan,,detil_pembinaan
+,DS-PORA-013,atlet_cabor,Tabel untuk menyimpan data atlet cabang olahraga,,
+,DS-PORA-014,atlet_pelatih,Tabel untuk menyimpan data relasi pembinaan antara atlet dan pelatih,,
+,DS-PORA-015,atlet_pendidikan,Tabel untuk menyimpan data riwayat pendidikan atlet,,
+,DS-PORA-016,detil_pembinaan,Tabel untuk menyimpan data histori pembinaan olahragawan,,
+,DS-PORA-017,histori_prestasi,Tabel untuk menyimpan data histori prestasi olahragawan,,
+,DS-PORA-018,pelatnas_atlet,Tabel untuk menyimpan data atlet Pemusatan Latihan Nasional,,
+,DS-PORA-019,pengukuran_antro,Tabel untuk menyimpan data pengukuran antropometri,,
+,DS-PORA-020,pengukuran_biomotorik,Tabel untuk menyimpan data pengukuran biomotorik,,
+,DS-PORA-021,pengukuran_kebugaran,Tabel untuk menyimpan data pengukuran kebugaran,,
+,DS-PORA-022,pengukuran_kesehatan,Tabel untuk menyimpan data pengukuran kesehatan,,
+,DS-PORA-023,pengukuran_psikologi,Tabel untuk menyimpan data pengukuran psikologi,,
+,DS-PORA-024,pengukuran_skill,Tabel untuk menyimpan data pengukuran skill,,
+,DS-PORA-025,riwayat_penugasan,Tabel untuk menyimpan data riwayat penugasan,,
+,DS-PORA-026,riwayat_sertifikasi,Tabel untuk menyimpan data riwayat sertifikasi,,
+,DS-PORA-027,tenor_pendidikan,Tabel untuk menyimpan data Pendidikan Tenaga Keolahragaan,,
+,DS-PORA-028,atlet_disabilitas,Master Data atlet disabilitas,,
+,DS-PORA-029,cabor,Master Data Cabang Olahrgaa sebuah tabel utama berisikan atribut-atribut cabang olahraga,,"reff_biomotorik
+reff_skill
+klasifikasi
+atlet_cabor
+riwayat_penugasan"
+,DS-PORA-030,klasifikasi,Master data klasifikasi disabilitas,,atlet_disabilitas

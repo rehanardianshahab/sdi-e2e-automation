@@ -29,8 +29,8 @@ export function getRandomDelay(minSec = 2, maxSec = 4): number {
 /**
  * Deep merge utilitas untuk memastikan tidak ada properti payload yang undefined
  * serta menyesuaikan target instansi:
- * - Jika login Kemensos -> target Kemendagri
- * - Jika login Kemendagri -> target Kemensos
+ * - Jika login Kemendagri -> target Kemenpora
+ * - Jika login Kemenpora -> target Kemendagri
  */
 export function sanitizePayload(
   payload?: Partial<SdiAutomationPayload> | null,
@@ -75,7 +75,7 @@ export function sanitizePayload(
     }
   };
 
-  // Garansi konsistensi aturan instansi target: HANYA Kemensos atau Kemendagri
+  // Garansi konsistensi aturan instansi target: HANYA Kemendagri atau Kemenpora
   result.kebutuhanData.instansiIndikasi = instansiCtx.targetInstansi;
   result.kebutuhanData.produsenData = instansiCtx.targetProdusenData;
   result.kebutuhanData.waliData = instansiCtx.targetWaliData;
@@ -449,6 +449,17 @@ export async function detectValidationErrors(page: Page): Promise<string[]> {
         // Abaikan tanda bintang asterik (*) required label
         if (text === '*' || text === '**' || text.length === 0) continue;
         if (text.includes('Dashboard') || text.includes('Logout')) continue;
+
+        // Abaikan petunjuk empty state dan status progress tata kelola SDI
+        if (
+          text.includes('Tambahkan minimal 1') ||
+          text.includes('Belum Memenuhi Syarat') ||
+          text.includes('Perlu Perbaikan') ||
+          text.includes('Belum ada entitas') ||
+          text.includes('Belum ada elemen')
+        ) {
+          continue;
+        }
 
         const tLower = text.toLowerCase();
         // Validasi error biasanya menyatakan keharusan / format / kesalahan input

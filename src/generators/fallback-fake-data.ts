@@ -21,7 +21,11 @@ export {
 export function getDynamicRelationalSdiPayload(
   options: RandomRelationalOptions = {}
 ): SdiAutomationPayload {
-  const ds = generateRandomRelationalDatasetPayload(options);
+  const mergedOptions: RandomRelationalOptions = {
+    randomizeFields: false,
+    ...options
+  };
+  const ds = generateRandomRelationalDatasetPayload(mergedOptions);
   const datasetTitle = ds.step1Informasi.nama;
 
   return {
@@ -30,14 +34,14 @@ export function getDynamicRelationalSdiPayload(
       instansiIndikasi: "KEMENTERIAN PEMUDA DAN OLAHRAGA",
       produsenData: "Asisten Deputi Tenaga dan Organisasi Olahraga Prestasi",
       waliData: "Pusat Data dan Sistem Informasi Kemenpora (Pusdatin Kemenpora)",
-      tujuanPengusulan: `Sinkronisasi dan integrasi data ${ds.step1Informasi.nama} Kemenpora dengan profil kependudukan daerah Kemendagri.`,
-      catatanReviewSekretariat: `Usulan kebutuhan data ${ds.step1Informasi.nama} telah diverifikasi sesuai prioritas Satu Data Indonesia dan disetujui untuk disediakan Kemenpora.`
+      tujuanPengusulan: `Sinkronisasi dan integrasi data ${ds.step1Informasi.nama} Kemenpora dengan profil kependudukan daerah Kemendagri.`.slice(0, 255),
+      catatanReviewSekretariat: `Usulan kebutuhan data ${ds.step1Informasi.nama} telah diverifikasi sesuai prioritas Satu Data Indonesia dan disetujui untuk disediakan Kemenpora.`.slice(0, 255)
     },
     registrasiDataset: ds,
     registrasiLayananLID: {
-      apiTitle: `Layanan Interoperabilitas Data ${ds.step1Informasi.nama} Kemenpora`,
+      apiTitle: `Layanan Interoperabilitas Data ${ds.step1Informasi.nama} Kemenpora`.slice(0, 100),
       apiName: `api-mtn-${ds.idDataset.toLowerCase()}-v1`,
-      apiDesc: `Layanan REST API melalui SPLP untuk pertukaran data ${ds.step1Informasi.nama} Kemenpora.`,
+      apiDesc: `Layanan REST API melalui SPLP untuk pertukaran data ${ds.step1Informasi.nama} Kemenpora.`.slice(0, 255),
       exchangeMethod: "REST API",
       format: "JSON",
       keamanan: "Melalui Gateway SPLP (Kredensial Khusus)",

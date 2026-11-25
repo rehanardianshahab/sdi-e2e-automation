@@ -1,0 +1,33 @@
+KEMENPORA - DAFTAR DATASET (DATASET INVENTORY),,,,,,
+,,,,,,
+ID Dataset,ID Aplikasi,Nama Dataset,Deskripsi Dataset,Frekuensi Pemutakhiran,Klasifikasi Data Berdasarkan Risiko,Format Data Tersedia
+DS-PORA-001,APP-PORA-001,olahragawan,Tabel untuk menyimpan data olahragawan,Tahunan,Terbatas,JSON
+DS-PORA-002,APP-PORA-001,tenor,Tabel untuk menyimpan data Tenaga Keolahragaan,Tahunan,Terbatas,JSON
+DS-PORA-003,APP-PORA-001,lembaga,Master data lembaga keolahragaan,Tahunan,Terbatas,JSON
+DS-PORA-004,APP-PORA-001,level_talenta,Master data level_talenta,Tahunan,Terbatas,JSON
+DS-PORA-005,APP-PORA-001,pelatnas,Tabel untuk menyimpan data Pemusatan Latihan Nasional,Tahunan,Terbatas,JSON
+DS-PORA-006,APP-PORA-001,reff_antro,Master data kategori pengukuran antropometri,Tahunan,Terbatas,JSON
+DS-PORA-007,APP-PORA-001,reff_biomotorik,Master data kategori pengukuran biomotorik,Tahunan,Terbatas,JSON
+DS-PORA-008,APP-PORA-001,reff_kebugaran,Master data kategori pengukuran kebugaran,Tahunan,Terbatas,JSON
+DS-PORA-009,APP-PORA-001,reff_kesehatan,Master data kategori pengukuran kesehatan,Tahunan,Terbatas,JSON
+DS-PORA-010,APP-PORA-001,reff_psikologi,Master data kategori pengukuran psikologi,Tahunan,Terbatas,JSON
+DS-PORA-011,APP-PORA-001,reff_skill,Master data kategori pengukuran skill,Tahunan,Terbatas,JSON
+DS-PORA-012,APP-PORA-001,wadah_pembinaan,Master data wadah pembinaan olahragawan,Tahunan,Terbatas,JSON
+DS-PORA-013,APP-PORA-001,atlet_cabor,Tabel untuk menyimpan data atlet cabang olahraga,Tahunan,Terbatas,JSON
+DS-PORA-014,APP-PORA-001,atlet_pelatih,Tabel untuk menyimpan data relasi pembinaan antara atlet dan pelatih,Tahunan,Terbatas,JSON
+DS-PORA-015,APP-PORA-001,atlet_pendidikan,Tabel untuk menyimpan data riwayat pendidikan atlet,Tahunan,Terbatas,JSON
+DS-PORA-016,APP-PORA-001,detil_pembinaan,Tabel untuk menyimpan data histori pembinaan olahragawan,Tahunan,Terbatas,JSON
+DS-PORA-017,APP-PORA-001,histori_prestasi,Tabel untuk menyimpan data histori prestasi olahragawan,Tahunan,Terbatas,JSON
+DS-PORA-018,APP-PORA-001,pelatnas_atlet,Tabel untuk menyimpan data atlet Pemusatan Latihan Nasional,Tahunan,Terbatas,JSON
+DS-PORA-019,APP-PORA-001,pengukuran_antro,Tabel untuk menyimpan data pengukuran antropometri,Tahunan,Terbatas,JSON
+DS-PORA-020,APP-PORA-001,pengukuran_biomotorik,Tabel untuk menyimpan data pengukuran biomotorik,Tahunan,Terbatas,JSON
+DS-PORA-021,APP-PORA-001,pengukuran_kebugaran,Tabel untuk menyimpan data pengukuran kebugaran,Tahunan,Terbatas,JSON
+DS-PORA-022,APP-PORA-001,pengukuran_kesehatan,Tabel untuk menyimpan data pengukuran kesehatan,Tahunan,Terbatas,JSON
+DS-PORA-023,APP-PORA-001,pengukuran_psikologi,Tabel untuk menyimpan data pengukuran psikologi,Tahunan,Terbatas,JSON
+DS-PORA-024,APP-PORA-001,pengukuran_skill,Tabel untuk menyimpan data pengukuran skill,Tahunan,Terbatas,JSON
+DS-PORA-025,APP-PORA-001,riwayat_penugasan,Tabel untuk menyimpan data riwayat penugasan,Tahunan,Terbatas,JSON
+DS-PORA-026,APP-PORA-001,riwayat_sertifikasi,Tabel untuk menyimpan data riwayat sertifikasi,Tahunan,Terbatas,JSON
+DS-PORA-027,APP-PORA-001,tenor_pendidikan,Tabel untuk menyimpan data Pendidikan Tenaga Keolahragaan,Tahunan,Terbatas,JSON
+DS-PORA-028,APP-PORA-001,atlet_disabilitas,Master Data atlet disabilitas,Tahunan,Terbatas,JSON
+DS-PORA-029,APP-PORA-001,cabor,Master Data Cabang Olahrgaa sebuah tabel utama berisikan atribut-atribut cabang olahraga,Tahunan,Terbatas,JSON
+DS-PORA-030,APP-PORA-001,klasifikasi,Master data klasifikasi disabilitas,Tahunan,Terbatas,JSON

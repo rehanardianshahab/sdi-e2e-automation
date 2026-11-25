@@ -1,0 +1,214 @@
+KEMENPORA - KAMUS DATA DAN METADATA (DATA DICTIONARY),,,,,,,,,
+,,,,,,,,,
+ID Elemen,ID Data,Nama Elemen Data,Alias / Nama Kolom DB,Definisi,Satuan,Tipe Data,Format / Panjang,ID Standar,Sifat Kewajiban
+DE-PORA-001,DT-PORA-001,id_olahragawan,,ID unik data talenta,-,varchar,50,,Optional
+DE-PORA-002,,nik,,Nomor Induk Kependudukan,,varchar,21,,Mandatory
+DE-PORA-003,,nisn,,Nomor Induk SIswa Nasional,,varchar,255,,Optional
+DE-PORA-004,,id_asal,,Asal Daerah Olahragawan,,int,20,,Optional
+DE-PORA-005,,nama_lengkap,,Nama lengkap Olahragawan,,varchar,100,,Optional
+DE-PORA-006,,nama_depan,,Nama Depan Olahrgawan,,varchar,100,,Mandatory
+DE-PORA-007,,nama_belakang,,Nama belakang Olahragawan,,varchar,100,,Mandatory
+DE-PORA-008,,jenis_kelamin,,Jenis kelamin olahrgaawan,,varchar,4,,Mandatory
+DE-PORA-009,,provinsi,,Asal Daerah Olahragawan,,varchar,100,,Mandatory
+DE-PORA-010,,alamat,,alamat berdasarkan KTP,,text,,,Mandatory
+DE-PORA-011,,alamat_domisili,,alamat domisili olahragawan,,text,,,Mandatory
+DE-PORA-012,,tempat_lahir,,tempat lahir olahragawan,,varchar,100,,Mandatory
+DE-PORA-013,,tanggal_lahir,,tanggal lahir olahrgawan,,date,,,Mandatory
+DE-PORA-014,,status_disabilitas,,status apakah olahragawan tersebut penyandang disabilitas,,tinyint,1,,Optional
+DE-PORA-015,,foto,,url foto,,varchar,255,,Mandatory
+DE-PORA-016,,status,,status keaktifan olahragawan,,varchar,4,,Mandatory
+DE-PORA-017,DT-PORA-002,id_tenor,,ID unik data tenaga keolahragaan,,varchar,50,,Optional
+DE-PORA-018,,nik,,nomor induk kependudukan,,varchar,21,,Mandatory
+DE-PORA-019,,jenis_tenor,,Jenis tenaga keolahrgaaan,,varchar,100,,Mandatory
+DE-PORA-020,,profesi,,Profesi dari tenaga keolahragaan,,varchar,100,,Optional
+DE-PORA-021,,nama_lengkap,,Nama lengkap Tenaga keoalahragaan,,varchar,100,,Optional
+DE-PORA-022,,nama_depan,,Nama depan Tenaga keoalahragaan,,varchar,100,,Optional
+DE-PORA-023,,nama_belakang,,Nama belakang Tenaga keoalahragaan,,varchar,100,,Mandatory
+DE-PORA-024,,alamat,,alamat berdasarkan KTP,,text,,,Mandatory
+DE-PORA-025,,alamat_domisili,,alamat domisili tenaga keolahragaan,,text,,,Mandatory
+DE-PORA-026,,tempat_lahir,,tempat lahir tenaga keolahragaan,,varchar,100,,Mandatory
+DE-PORA-027,,tanggal_lahir,,tanggal lahir tenaga keolahragaan,,date,,,Mandatory
+DE-PORA-028,,jenis_kelamin,,jenis kelamin tenaga keolahragaan,,"enum('L','P')",,,Mandatory
+DE-PORA-029,,kewarganegaraan,,kewarganegaraan tenaga keolahragaan,,varchar,100,,Mandatory
+DE-PORA-030,,kompetensi,,kompetensi lain yang dimiliki tenaga keolahragaan,,text,,,Mandatory
+DE-PORA-031,,asal_wilayah,,asal wilayah tenaga keolahragaan,,varchar,100,,Mandatory
+DE-PORA-032,,foto,,foto identitas diri tenaga keolahragaan,,varchar,255,,Mandatory
+DE-PORA-033,DT-PORA-003,id_lembaga,,ID unik lembaga keolahragaan,,varchar,50,,Optional
+DE-PORA-034,,jenis_lembaga,,bentuk lembaga keolahragaan,,varchar,100,,Mandatory
+DE-PORA-035,,nama_lembaga,,nama dari lembaga,,varchar,255,,Optional
+DE-PORA-036,,website_url,,alamat website resmi lembaga,,varchar,255,,Mandatory
+DE-PORA-037,DT-PORA-004,id_talenta,,ID unik level_talenta,,Int,11,,Optional
+DE-PORA-038,,versi_level,,Versi standar level pencapaian,,varchar,100,,Mandatory
+DE-PORA-039,,nama_level,,Nama tingkatan level talenta,,varchar,100,,Optional
+DE-PORA-040,DT-PORA-005,id,,ID unik Pemusatan Latihan Nasional,,int,11,,Optional
+DE-PORA-041,,nama,,Nama pelatnas,,varchar,150,,Optional
+DE-PORA-042,,lokasi,,Lokasi pelatnas,,varchar,150,,Mandatory
+DE-PORA-043,,tahun_mulai,,Tahun mulai,,year,4,,Mandatory
+DE-PORA-044,,tahun_selesai,,Tahun selesai,,year,4,,Mandatory
+DE-PORA-045,,keterangan,,Keterangan,,text,-,,Mandatory
+DE-PORA-046,,created_at,,Data dibuat,,timestamp,-,,Mandatory
+DE-PORA-047,DT-PORA-006,id_para_antro,,ID unik test pengukuran,,varchar,50,,Optional
+DE-PORA-048,,cat,,kategori pengukuran,,varchar,100,,Mandatory
+DE-PORA-049,,item,,tem test pengukuran,,varchar,100,,Optional
+DE-PORA-050,,active,,status item pengukuran,,tinyint,1,,Optional
+DE-PORA-051,DT-PORA-007,id_param_biomotorik,,ID unik test pengukuran,,varchar,50,,Optional
+DE-PORA-052,,id_cabor,,ID unik cabang olahrag,,varchar,50,,Mandatory
+DE-PORA-053,,item,,item test pengukuran,,varchar,100,,Optional
+DE-PORA-054,,cat,,kategori pengukuran,,varchar,100,,Mandatory
+DE-PORA-055,,active,,status item pengukuran,,tinyint,1,,Optional
+DE-PORA-056,,satuan,,satuan yang digunakan dalam pengukuran,,varchar,50,,Mandatory
+DE-PORA-057,DT-PORA-008,id_param_kebugaran,,ID unik test pengukuran,,varchar,50,,Optional
+DE-PORA-058,,item,,item test pengukuran,,varchar,100,,Optional
+DE-PORA-059,,cat,,kategori pengukuran,,varchar,100,,Mandatory
+DE-PORA-060,,active,,status item pengukuran,,tinyint,1,,Optional
+DE-PORA-061,,satuan,,satuan yang digunakan dalam pengukuran,,varchar,50,,Mandatory
+DE-PORA-062,DT-PORA-009,id_param_kesehatan,,ID unik test pengukuran,,varchar,50,,Optional
+DE-PORA-063,,cat,,kategori pengukuran,,varchar,100,,Mandatory
+DE-PORA-064,,subcat,,sub kategori pengukuran,,varchar,100,,Mandatory
+DE-PORA-065,,item,,item test pengukuran,,varchar,100,,Optional
+DE-PORA-066,,satuan,,satuan yang digunakan dalam pengukuran,,varchar,50,,Mandatory
+DE-PORA-067,DT-PORA-010,id_param_psikologi,,ID unik test pengukuran,,varchar,50,,Optional
+DE-PORA-068,,cat,,Kategori psikologi,,varchar,100,,Mandatory
+DE-PORA-069,,item,,item test pengukuran,,varchar,100,,Optional
+DE-PORA-070,,kode,,Kode instrumen psikologi,,varchar,50,,Mandatory
+DE-PORA-071,,active,,Status keaktifan parameter,,tinyint,1,,Optional
+DE-PORA-072,DT-PORA-011,id_param_skill,,ID unik test pengukuran,,varchar,50,,Optional
+DE-PORA-073,,id_cabor,,ID unik cabang olahraga,,varchar,50,,Mandatory
+DE-PORA-074,,item,,item test pengukuran,,varchar,100,,Optional
+DE-PORA-075,,jenis_item,,Jenis item test pengukuran,,varchar,100,,Optional
+DE-PORA-076,,active,,Status keaktifan parameter,,tinyint,1,,Optional
+DE-PORA-077,DT-PORA-012,id_wadah,,ID unik wadah pembinaan,,VARCHAR,50,,Optional
+DE-PORA-078,,singkatan,,versi pendek nama wadah,,VARCHAR,100,,Optional
+DE-PORA-079,,nama,,Nama Wadah pembinaan,,VARCHAR,255,,Optional
+DE-PORA-080,,jenis_wadah,,jenis wadah pembinaan,,VARCHAR,100,,Mandatory
+DE-PORA-081,,deskripsi,,uraian singkat wadah pembinaan,,text,-,,Mandatory
+DE-PORA-082,,periode,,Tahun/periode berjalannya pembinaan,,VARCHAR,100,,Mandatory
+DE-PORA-083,,wilayah,,kode wilayah wadah pembinaan beroperasi,,VARCHAR,100,,Mandatory
+DE-PORA-084,,alamat,,alamat dari wadah pembinaan,,text,-,,Mandatory
+DE-PORA-085,DT-PORA-013,id_atlet_cabor,,ID unik atlet cabang olahraga,,int,11,,Optional
+DE-PORA-086,,id_cabor,,ID unik cabang olahraga,,varchar,50,,Optional
+DE-PORA-087,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Mandatory
+DE-PORA-088,,nomor,,Nomor cabang olahraga,,text,-,,Optional
+DE-PORA-089,DT-PORA-014,id,,ID unik relasi,,int,11,,Optional
+DE-PORA-090,,id_tenor,,ID unik tenaga olahraga,,varchar,50,,Optional
+DE-PORA-091,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-092,,peran,,Peran pelatih,,varchar,100,,Mandatory
+DE-PORA-093,,tanggal_mulai,,Tanggal mulai kontrak,,date,-,,Mandatory
+DE-PORA-094,,tanggal_selesai,,Tanggal selesai kontrak,,date,-,,Mandatory
+DE-PORA-095,DT-PORA-015,id_atlet_pendidikan,,ID unik pendidikan atlet,,int,11,,Optional
+DE-PORA-096,,id_pendidikan,,ID unik pendidikan,,varchar,50,,Optional
+DE-PORA-097,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-098,,jenjang_pendidikan,,Jenjang pendidikan,,varchar,50,,Optional
+DE-PORA-099,,nama_pendidikan,,Nama pendidikan,,varchar,255,,Optional
+DE-PORA-100,,prodi,,Nama program studi,,varchar,100,,Optional
+DE-PORA-101,,provinsi,,Nama provinsi,,varchar,200,,Optional
+DE-PORA-102,,negara,,Nama negara,,varchar,100,,Optional
+DE-PORA-103,DT-PORA-016,id_pembinaan,,ID unik pendataan pembinaan,,int,11,,Optional
+DE-PORA-104,,id_wadah,,ID unik wadah pembinaan,,varchar,50,,Optional
+DE-PORA-105,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-106,,tgl_mulai,,Periode mulai pembinaan,,date,,,Mandatory
+DE-PORA-107,,tgl_selesai,,Periode Akhir pembinaan,,date,,,Mandatory
+DE-PORA-108,,status,,Status pembinaan olahragawan,,varchar,50,,Mandatory
+DE-PORA-109,DT-PORA-017,id_histori_prestasi,,ID unik histori prestasi,,int,11,,Optional
+DE-PORA-110,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-111,,jenis_event,,Nama Event,,varchar,100,,Mandatory
+DE-PORA-112,,level_event,,Level Event,,Varchar,100,,Mandatory
+DE-PORA-113,,kategori_event,,Kategori Event,,Varchar,100,,Mandatory
+DE-PORA-114,,nama_event,,Nama Event,,Varchar,200,,Mandatory
+DE-PORA-115,,prestasi,,Nama Prestasi,,Varchar,255,,Mandatory
+DE-PORA-116,,nomor,,Nomor cabang olahraga,,Varchar,100,,Mandatory
+DE-PORA-117,,peringkat,,peringkat,,Varchar,100,,Mandatory
+DE-PORA-118,,capaian_perolehan_score,,Skor,,Varchar,200,,Mandatory
+DE-PORA-119,,nama_penyelenggara,,Nama penyelenggara,,Varchar,100,,Mandatory
+DE-PORA-120,,tempat_penyelenggaran,,Lokasi,,text,-,,Mandatory
+DE-PORA-121,,tahun,,Tahun perolehan,,int,11,,Mandatory
+DE-PORA-122,DT-PORA-018,id,,ID unik atlet Pemusatan Latihan Nasional,,int,10,,Optional
+DE-PORA-123,,pelatnas_id,,ID unik Pemusatan Latihan Nasional,,int,10,,Optional
+DE-PORA-124,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-125,,tahun,,Tahun,,year,4,,Mandatory
+DE-PORA-126,,status,,Status atlet di pelatnas,,"enum('aktif', 'cadangan', 'alumni')",-,,Mandatory
+DE-PORA-127,,tanggal_gabung,,Tahun gabung,,date,-,,Mandatory
+DE-PORA-128,,tanggal_keluar,,Tahun keluar,,date,-,,Mandatory
+DE-PORA-129,,keterangan,,Keterangan,,text,-,,Mandatory
+DE-PORA-130,,created_at,,Data dibuat,,timestamp,-,,Mandatory
+DE-PORA-131,DT-PORA-019,id_pengukuran_antro,,ID unik pengukuran antropometri,,int,11,,Optional
+DE-PORA-132,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-133,,id_param_antro,,ID uni parameter antropometri,,varchar,50,,Mandatory
+DE-PORA-134,,bulan,,Bulan test,,varchar,100,,Mandatory
+DE-PORA-135,,tahun,,Tahun test,,varchar,6,,Mandatory
+DE-PORA-136,,tanggal_tes,,Tanggal test,,date,-,,Mandatory
+DE-PORA-137,,score,,Skor antropometri,,text,-,,Optional
+DE-PORA-138,DT-PORA-020,id_pengukuran_biomotorik,,ID unik pengukuran biomotorik,,int,11,,Optional
+DE-PORA-139,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-140,,id_param_biomotorik,,ID uni parameter biomotorik,,varchar,50,,Mandatory
+DE-PORA-141,,bulan,,Bulan test,,varchar,100,,Mandatory
+DE-PORA-142,,tahun,,Tahun test,,varchar,6,,Mandatory
+DE-PORA-143,,tanggal_tes,,Tanggal test,,date,-,,Mandatory
+DE-PORA-144,,score,,Skor antropometri,,text,-,,Optional
+DE-PORA-145,DT-PORA-021,id_pengukuran_kebugaran,,ID unik pengukuran kebugaran,,int,11,,Optional
+DE-PORA-146,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-147,,id_param_kebugaran,,ID unik parameter kebugaran,,varchar,50,,Mandatory
+DE-PORA-148,,bulan,,Bulan test,,varchar,100,,Mandatory
+DE-PORA-149,,tahun,,Tahun test,,varchar,6,,Mandatory
+DE-PORA-150,,tanggal_tes,,Tanggal test,,date,-,,Mandatory
+DE-PORA-151,,score,,Skor kebugaran,,text,-,,Optional
+DE-PORA-152,DT-PORA-022,id_pengukuran_kesehatan,,ID unik pengukuran kesehatan,,int,11,,Optional
+DE-PORA-153,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-154,,id_param_kesehatan,,ID unik parameter kesehatan,,varchar,50,,Mandatory
+DE-PORA-155,,bulan,,Bulan test,,varchar,100,,Mandatory
+DE-PORA-156,,tahun,,Tahun test,,varchar,6,,Mandatory
+DE-PORA-157,,tanggal_tes,,Tanggal test,,date,-,,Mandatory
+DE-PORA-158,,score,,Skor kesehatan,,text,-,,Optional
+DE-PORA-159,DT-PORA-023,id_pengukuran_psikologi,,ID unik pengukuran psikologi,,int,11,,Optional
+DE-PORA-160,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-161,,id_param_psikologi,,ID unik parameter psikologi,,varchar,50,,Mandatory
+DE-PORA-162,,bulan,,Bulan test,,varchar,100,,Mandatory
+DE-PORA-163,,tahun,,Tahun test,,varchar,6,,Mandatory
+DE-PORA-164,,tanggal_tes,,Tanggal test,,date,-,,Mandatory
+DE-PORA-165,,score,,Skor psikologi,,text,-,,Optional
+DE-PORA-166,DT-PORA-024,id_pengukuran_skill,,ID unik pengukuran skill,,int,11,,Optional
+DE-PORA-167,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-168,,id_param_skill,,ID unik parameter skill,,varchar,50,,Mandatory
+DE-PORA-169,,bulan,,Bulan test,,varchar,100,,Mandatory
+DE-PORA-170,,tahun,,Tahun test,,varchar,6,,Mandatory
+DE-PORA-171,,tanggal_tes,,Tanggal test,,date,-,,Mandatory
+DE-PORA-172,,score,,Skor skill,,text,-,,Optional
+DE-PORA-173,DT-PORA-025,id_penugasan,,ID unik penugasan,,int,11,,Mandatory
+DE-PORA-174,,id_wadah,,ID unik wadah pembinaan,,varchar,50,,Mandatory
+DE-PORA-175,,id_cabor,,ID unik cabang olahraga,,varchar,50,,Mandatory
+DE-PORA-176,,id_tenor,,ID unik tenor,,varchar,50,,Mandatory
+DE-PORA-177,,tgl_mulai,,Tanggal mulai penugasan,,date,-,,Optional
+DE-PORA-178,,tgl_selesai,,Tanggal selesai penugasan,,date,-,,Optional
+DE-PORA-179,,peran,,Peran/Jabatan penugasan,,varchar,100,,Optional
+DE-PORA-180,DT-PORA-026,id_riwayat_sertifikasi,,ID unik sertifikasi,,int,11,,Optional
+DE-PORA-181,,id_tenor,,ID unik tenor,,varchar,50,,Optional
+DE-PORA-182,,level_sertifikasi,,Tingkat Sertifikasi,,varchar,100,,Mandatory
+DE-PORA-183,,nama_sertifikasi_pelatihan,,Nama sertifikasi atau pelatihan yang diikuti,,varchar,255,,Optional
+DE-PORA-184,,penyelenggara,,Lembaga Penyelenggara sertifikasi,,varchar,255,,Mandatory
+DE-PORA-185,,nomor_sertifikat,,Nomor Sertifikat resmi,,varchar,100,,Mandatory
+DE-PORA-186,,tanggal_berlaku,,Batas masa berlaku sertifikasi,,date,-,,Mandatory
+DE-PORA-187,,tanggal_sertifikat,,Tanggal diterbitkannya sertifikat,,date,-,,Mandatory
+DE-PORA-188,,profesi,,Bidang Profesi,,varchar,100,,Mandatory
+DE-PORA-189,,main_lisensi,,Apakah lisensi utama,,tinyint,1,,Mandatory
+DE-PORA-190,DT-PORA-027,id_tenor_pendidikan,,ID unik data pendididkan tenaga keolahragaan,,int,11,,Optional
+DE-PORA-191,,id_tenor,,ID unik data tenaga keolahragaan,,varchar,50,,Optional
+DE-PORA-192,,jenjang_pendidikan,,Nama jenjang pendidikan,,varchar,50,,Optional
+DE-PORA-193,,nama pendidikan,,Nama pendidikan,,varchar,21,,Optional
+DE-PORA-194,,prodi,,Nama Program studi,,varchar,100,,Optional
+DE-PORA-195,,provinsi,,Nama Provinsi,,varchar,100,,Optional
+DE-PORA-196,,negara,,Negara,,varchar,100,,Optional
+DE-PORA-197,DT-PORA-028,id_klasifikasi,,ID unik klasifikasi,,varchar,50,,Optional
+DE-PORA-198,,id_olahragawan,,ID unik olahragawan,,varchar,50,,Optional
+DE-PORA-199,DT-PORA-029,id_cabor,,ID unik cabang olahraga,,varchar,50,,Optional
+DE-PORA-200,,id_lembaga,,ID unik kode IOCO,,varchar,50,,Mandatory
+DE-PORA-201,,nama_cabor,,Nama Cabang Olahraga,,varchar,255,,Optional
+DE-PORA-202,,nama_cabor_en,,Nama Cabang Olahraga dalam versi bahasa inggris ,,varchar,255,,Mandatory
+DE-PORA-203,,jenis,,Kelompok Jenis cabang olarhaga,,varchar,100,,Mandatory
+DE-PORA-204,,dbon,,Status cabor apakah termasuk dalam desain besar olahraga nasional,,tinyint,1,,Mandatory
+DE-PORA-205,,ppon,,Status cabor apakah termasuk dalam program PPON,,tinyint,1,,Mandatory
+DE-PORA-206,,olympic,,Status cabor apakah termasuk cabor unggulan pada ajang olimpiade,,tinyint,1,,Mandatory
+DE-PORA-207,DT-PORA-030,id_klasifikasi,,ID unik klasifikasi,,varchar,50,,Optional
+DE-PORA-208,,id_cabor,,ID unik cabang olahraga,,varchar,50,,Optional
+DE-PORA-209,,jenis_disabilitas,,Jenis Disabilitas,,varchar,255,,Mandatory
+DE-PORA-210,,klasifikasi_cabor,,Kode Klasifikasi,,varchar,100,,Optional
+DE-PORA-211,,deskripsi,,Deskripsi mengenai spesifikasi klasifikasi disabilitas,,text,-,,Mandatory

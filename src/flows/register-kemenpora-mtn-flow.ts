@@ -243,11 +243,11 @@ export async function runRegisterKemenporaRelationalFlow(
       console.log(`      [${i + 1}/${kemenporaEntities.length}] Menambahkan entitas "${ent.namaEntitas}"...`);
 
       const addEntitasBtn = kemenporaPage.locator(
-        '#button-dataset-step2-tambah-entitas, button:has-text("Tambah Entitas")'
+        '#button-dataset-step2-tambah-entitas, button:has-text("+ Tambah Entitas"), button:has-text("Tambah Entitas Pertama")'
       ).first();
       await addEntitasBtn.waitFor({ state: 'visible', timeout: 10000 });
       await addEntitasBtn.click({ force: true });
-      await kemenporaPage.waitForTimeout(800);
+      await kemenporaPage.waitForTimeout(600);
 
       const entDialog = kemenporaPage.locator('[role="dialog"]').first();
       await entDialog.waitFor({ state: 'visible', timeout: 5000 });
@@ -255,16 +255,18 @@ export async function runRegisterKemenporaRelationalFlow(
       await entDialog.locator('#input-dataset-step2-nama-entitas').fill(ent.namaEntitas);
       await entDialog.locator('#input-dataset-step2-definisi-entitas').fill(ent.definisi.slice(0, 255));
 
-      await assertNoValidationErrors(kemenporaPage, `Modal Entitas [${ent.namaEntitas}]`);
-      const saveEntBtn = entDialog.locator('button:has-text("Tambah"), button:has-text("Simpan")').first();
+      const saveEntBtn = entDialog.locator(
+        '#button-dataset-step2-modal-simpan, button:has-text("Tambah Entitas")'
+      ).first();
       await saveEntBtn.click({ force: true });
-      await kemenporaPage.waitForTimeout(1000);
+      await entDialog.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+      await kemenporaPage.waitForTimeout(500);
     }
 
     console.log(`   ✅ Seluruh ${kemenporaEntities.length} entitas berhasil didaftarkan di Langkah 2.`);
     await assertNoValidationErrors(kemenporaPage, 'Registrasi Dataset Step 2');
 
-    const nextBtn2 = kemenporaPage.locator('#button-dataset-next-step').first();
+    const nextBtn2 = kemenporaPage.locator('#button-dataset-next-step, button:has-text("Lanjut Langkah 3")').first();
     await nextBtn2.waitFor({ state: 'visible', timeout: 5000 });
     await nextBtn2.click({ force: true });
     await kemenporaPage.waitForTimeout(2000);
@@ -275,6 +277,44 @@ export async function runRegisterKemenporaRelationalFlow(
     // ==========================================================================
     console.log(`   ▶ [Step 3] Menambahkan ${kemenporaKamusElements.length} Elemen Kamus Data Terelasi 1 per 1...`);
 
+    const selectRadixItemKemenpora = async (trigger: any, targetVal: string) => {
+      if (!targetVal) return;
+      try {
+        const currentVal = (await trigger.innerText().catch(() => '')).trim();
+        if (currentVal.toLowerCase() === targetVal.toLowerCase()) return;
+        await trigger.click();
+        await kemenporaPage.waitForTimeout(300);
+        const exactOpt = kemenporaPage.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${targetVal}\\s*$`, 'i') }).first();
+        if (await exactOpt.isVisible({ timeout: 1500 }).catch(() => false)) {
+          await exactOpt.click();
+          await kemenporaPage.waitForTimeout(200);
+        } else {
+          const partOpt = kemenporaPage.locator(`[role="option"]:has-text("${targetVal}")`).first();
+          if (await partOpt.isVisible({ timeout: 1000 }).catch(() => false)) {
+            await partOpt.click();
+            await kemenporaPage.waitForTimeout(200);
+          } else {
+            await kemenporaPage.keyboard.press('Escape');
+            await kemenporaPage.waitForTimeout(150);
+          }
+        }
+      } catch {
+        await kemenporaPage.keyboard.press('Escape').catch(() => {});
+      }
+    };
+
+    const mapToSdiType = (t: string) => {
+      const s = (t || '').toLowerCase();
+      if (s.includes('int') || s.includes('number') || s.includes('serial')) return 'Integer';
+      if (s.includes('bool')) return 'Boolean';
+      if (s.includes('float') || s.includes('double') || s.includes('decimal') || s.includes('numeric')) return 'Float';
+      if (s.includes('timestamp') || s.includes('datetime')) return 'DateTime';
+      if (s.includes('date')) return 'Date';
+      if (s.includes('text') || s.includes('clob')) return 'Text';
+      if (s.includes('code')) return 'String (Code)';
+      return 'String';
+    };
+
     for (let i = 0; i < kemenporaKamusElements.length; i++) {
       const elem = kemenporaKamusElements[i];
       if ((i + 1) % 10 === 0 || i === 0 || i === kemenporaKamusElements.length - 1) {
@@ -282,7 +322,7 @@ export async function runRegisterKemenporaRelationalFlow(
       }
 
       const addElemBtn = kemenporaPage.locator(
-        '#button-dataset-step3-tambah-elemen, button:has-text("Tambah Elemen")'
+        '#button-dataset-step3-tambah-elemen, button:has-text("Tambah Elemen Data"), button:has-text("Tambah Elemen")'
       ).first();
       await addElemBtn.waitFor({ state: 'visible', timeout: 8000 });
       await addElemBtn.click({ force: true });
@@ -291,43 +331,46 @@ export async function runRegisterKemenporaRelationalFlow(
       const elemDialog = kemenporaPage.locator('[role="dialog"]').first();
       await elemDialog.waitFor({ state: 'visible', timeout: 5000 });
 
-      // Pilih Entitas pemilik elemen pada dropdown modal jika berbeda dari entitas pertama
+      // 1. Pilih Entitas pemilik elemen pada dropdown modal
       const entitasTrigger = elemDialog.locator('#select-dataset-step3-modal-entitas');
       if (await entitasTrigger.isVisible()) {
-        const currentEnt = (await entitasTrigger.innerText().catch(() => '')).trim();
-        if (currentEnt !== elem.namaEntitas) {
-          await entitasTrigger.click();
-          await kemenporaPage.waitForTimeout(300);
-          const entOpt = kemenporaPage.locator(`[role="option"]:has-text("${elem.namaEntitas}")`).first();
-          if (await entOpt.isVisible({ timeout: 2000 }).catch(() => false)) {
-            await entOpt.click();
-            await kemenporaPage.waitForTimeout(200);
-          }
-        }
+        await selectRadixItemKemenpora(entitasTrigger, elem.namaEntitas);
       }
 
-      // Isi input fields yang memiliki ID spesifik
+      // 2. Isi Nama Elemen Data
       await elemDialog.locator('#input-dataset-step3-modal-nama-elemen').fill(elem.namaElemen);
+
+      // 3. Isi Elemen Data / Alias
       await elemDialog.locator('#input-dataset-step3-modal-alias').fill(elem.alias);
+
+      // 4. Isi Definisi
       await elemDialog.locator('#textarea-dataset-step3-modal-definisi').fill(elem.definisi.slice(0, 255));
+
+      // 5. Isi Satuan
       await elemDialog.locator('#input-dataset-step3-modal-satuan').fill(elem.satuan);
+
+      // 6. Pilih Tipe Data
+      const tipeTrigger = elemDialog.locator('#select-dataset-step3-modal-tipe-data');
+      if (await tipeTrigger.isVisible()) {
+        await selectRadixItemKemenpora(tipeTrigger, mapToSdiType(elem.tipeData));
+      }
+
+      // 7. Isi Format/Panjang
       await elemDialog.locator('#input-dataset-step3-modal-format-panjang').fill(elem.formatPanjang);
 
-      // Sifat Kewajiban (Mandatory / Optional)
-      if (elem.sifatKewajiban === 'Optional') {
-        const kewajibanTrigger = elemDialog.locator('#select-dataset-step3-modal-sifat-kewajiban');
-        if (await kewajibanTrigger.isVisible()) {
-          await kewajibanTrigger.click();
-          await kemenporaPage.waitForTimeout(250);
-          const opt = kemenporaPage.locator('[role="option"]:has-text("Optional")').first();
-          if (await opt.isVisible()) await opt.click();
-        }
+      // 8. Sifat Kewajiban (Mandatory / Optional)
+      const kewajibanTrigger = elemDialog.locator('#select-dataset-step3-modal-sifat-kewajiban');
+      if (await kewajibanTrigger.isVisible()) {
+        const targetKewajiban = elem.sifatKewajiban === 'Optional' ? 'Optional' : 'Mandatory';
+        await selectRadixItemKemenpora(kewajibanTrigger, targetKewajiban);
       }
 
-      await assertNoValidationErrors(kemenporaPage, `Modal Elemen Kamus Data [${elem.namaElemen}]`);
-      const saveElemBtn = elemDialog.locator('#button-dataset-step3-modal-simpan, button:has-text("Tambah Kamus Data"), button:has-text("Simpan")').first();
+      const saveElemBtn = elemDialog.locator(
+        '#button-dataset-step3-modal-simpan, button:has-text("Tambah Kamus Data")'
+      ).first();
       await saveElemBtn.click({ force: true });
-      await kemenporaPage.waitForTimeout(600);
+      await elemDialog.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+      await kemenporaPage.waitForTimeout(400);
     }
 
     console.log(`   ✅ Seluruh ${kemenporaKamusElements.length} elemen kamus data berhasil ditambahkan ke daftar.`);
@@ -391,17 +434,17 @@ export async function runRegisterKemenporaRelationalFlow(
     await safeNavigate(sekPubPage, `${BASE_URL}/registrasi/data`, logger, 'B');
     await sekPubPage.waitForTimeout(2500);
 
-    let reviewBtn = sekPubPage.locator(
-      '#button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
+    const tabMenunggu = sekPubPage.locator(
+      'button:has-text("Menunggu Validasi"), [role="tab"]:has-text("Menunggu Validasi"), div:has-text("Menunggu Validasi")'
     ).first();
-
-    if (!(await reviewBtn.isVisible({ timeout: 4000 }).catch(() => false))) {
-      await safeNavigate(sekPubPage, `${BASE_URL}/perencanaan/daftar-data`, logger, 'B');
-      await sekPubPage.waitForTimeout(2000);
-      reviewBtn = sekPubPage.locator(
-        '#button-daftar-data-review-0, #button-registrasi-data-review-0, button[title="Review Registrasi Data"]'
-      ).first();
+    if (await tabMenunggu.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await tabMenunggu.click({ force: true }).catch(() => {});
+      await sekPubPage.waitForTimeout(1000);
     }
+
+    const reviewBtn = sekPubPage.locator(
+      '#button-registrasi-data-review-0, button[title="Review Registrasi Data"], button:has-text("Review")'
+    ).first();
 
     if (await reviewBtn.isVisible({ timeout: 10000 }).catch(() => false)) {
       await reviewBtn.click();

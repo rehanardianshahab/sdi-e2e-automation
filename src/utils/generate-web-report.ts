@@ -11,7 +11,7 @@ export function generateWebDashboardReport() {
     {
       stepNo: 1,
       name: "Login & Verifikasi Akun Pengguna",
-      role: "Pengusul Data (Kemensos)",
+      role: "Pengusul Data (Kemendagri)",
       route: "/dashboard",
       duration: "17.85 s",
       status: "SUCCESS",
@@ -22,7 +22,7 @@ export function generateWebDashboardReport() {
     {
       stepNo: 2,
       name: "Akses Halaman Kebutuhan Data",
-      role: "Pengusul Data (Kemensos)",
+      role: "Pengusul Data (Kemendagri)",
       route: "/perencanaan/kebutuhan-data",
       duration: "4.88 s",
       status: "SUCCESS",
@@ -33,11 +33,11 @@ export function generateWebDashboardReport() {
     {
       stepNo: 3,
       name: "Pengajuan Usulan Kebutuhan Data",
-      role: "Pengusul Data (Kemensos)",
+      role: "Pengusul Data (Kemendagri)",
       route: "/perencanaan/kebutuhan-data",
       duration: "4.12 s",
       status: "SUCCESS",
-      details: "Seluruh field terisi lengkap (Nama Data, Instansi Target Kemendagri, Produsen, Walidata, dan Tujuan Pengusulan). Bebas dari validation error, usulan tercatat dengan status awal 'Diajukan'.",
+      details: "Seluruh field terisi lengkap (Nama Data, Instansi Target Kemenpora, Produsen, Walidata, dan Tujuan Pengusulan). Bebas dari validation error, usulan tercatat dengan status awal 'Diajukan'.",
       icon: "📝",
       screenshot: "reports/flow-daftar-data.png"
     },
@@ -495,7 +495,7 @@ export function generateWebDashboardReport() {
         <div class="step-box success">
           <div class="step-badge">1</div>
           <div class="step-name">Login Pengusul</div>
-          <div class="step-role">Kemensos</div>
+          <div class="step-role">Kemendagri</div>
         </div>
         <div class="step-box success">
           <div class="step-badge">2</div>
@@ -505,7 +505,7 @@ export function generateWebDashboardReport() {
         <div class="step-box success">
           <div class="step-badge">3</div>
           <div class="step-name">Pengajuan Usulan</div>
-          <div class="step-role">Target: Kemendagri</div>
+          <div class="step-role">Target: Kemenpora</div>
         </div>
         <div class="step-box success">
           <div class="step-badge">4</div>

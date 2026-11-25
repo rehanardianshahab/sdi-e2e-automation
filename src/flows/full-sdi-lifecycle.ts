@@ -244,10 +244,11 @@ export async function runModuleC(
           .first()
           .fill((ent.definisi || '').slice(0, 255));
         await entModal
-          .locator('button:has-text("Tambah Entitas"), button:has-text("Simpan")')
+          .locator('#button-dataset-step2-modal-simpan, button:has-text("Tambah Entitas")')
           .first()
           .click();
-        await page.waitForTimeout(600);
+        await entModal.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(400);
       }
     }
   }
@@ -281,12 +282,50 @@ export async function runModuleC(
   await page.waitForTimeout(500);
   await dismissUnexpectedPopups(page, logger, mod);
 
+  const selectRadixFullLifecycle = async (trigger: any, targetVal: string) => {
+    if (!targetVal) return;
+    try {
+      const currentVal = (await trigger.innerText().catch(() => '')).trim();
+      if (currentVal.toLowerCase() === targetVal.toLowerCase()) return;
+      await trigger.click();
+      await page.waitForTimeout(300);
+      const exactOpt = page.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${targetVal}\\s*$`, 'i') }).first();
+      if (await exactOpt.isVisible({ timeout: 1500 }).catch(() => false)) {
+        await exactOpt.click();
+        await page.waitForTimeout(200);
+      } else {
+        const partOpt = page.locator(`[role="option"]:has-text("${targetVal}")`).first();
+        if (await partOpt.isVisible({ timeout: 1000 }).catch(() => false)) {
+          await partOpt.click();
+          await page.waitForTimeout(200);
+        } else {
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(150);
+        }
+      }
+    } catch {
+      await page.keyboard.press('Escape').catch(() => {});
+    }
+  };
+
+  const mapToSdiType = (t: string) => {
+    const s = (t || '').toLowerCase();
+    if (s.includes('int') || s.includes('number') || s.includes('serial')) return 'Integer';
+    if (s.includes('bool')) return 'Boolean';
+    if (s.includes('float') || s.includes('double') || s.includes('decimal') || s.includes('numeric')) return 'Float';
+    if (s.includes('timestamp') || s.includes('datetime')) return 'DateTime';
+    if (s.includes('date')) return 'Date';
+    if (s.includes('text') || s.includes('clob')) return 'Text';
+    if (s.includes('code')) return 'String (Code)';
+    return 'String';
+  };
+
   const kamusList = ds.step3KamusData && ds.step3KamusData.length > 0 ? ds.step3KamusData : [];
   for (let i = 0; i < kamusList.length; i++) {
     const elem = kamusList[i];
     const addElemBtn = page
       .locator(
-        '#button-dataset-step3-tambah-elemen, button:has-text("Tambah Elemen")',
+        '#button-dataset-step3-tambah-elemen, button:has-text("Tambah Elemen Data"), button:has-text("Tambah Elemen")',
       )
       .first();
     if (await addElemBtn.isVisible()) {
@@ -295,16 +334,7 @@ export async function runModuleC(
       if (await elemModal.isVisible()) {
         const entitasTrigger = elemModal.locator('#select-dataset-step3-modal-entitas');
         if (await entitasTrigger.isVisible()) {
-          const currentEnt = (await entitasTrigger.innerText().catch(() => '')).trim();
-          if (currentEnt !== elem.namaEntitas) {
-            await entitasTrigger.click();
-            await page.waitForTimeout(250);
-            const entOpt = page.locator(`[role="option"]:has-text("${elem.namaEntitas}")`).first();
-            if (await entOpt.isVisible({ timeout: 2000 }).catch(() => false)) {
-              await entOpt.click();
-              await page.waitForTimeout(200);
-            }
-          }
+          await selectRadixFullLifecycle(entitasTrigger, elem.namaEntitas);
         }
 
         const inputNama = elemModal.locator('#input-dataset-step3-modal-nama-elemen, input').first();
@@ -319,24 +349,26 @@ export async function runModuleC(
         const inputSatuan = elemModal.locator('#input-dataset-step3-modal-satuan');
         if (await inputSatuan.isVisible()) await inputSatuan.fill(elem.satuan || '-');
 
+        const tipeTrigger = elemModal.locator('#select-dataset-step3-modal-tipe-data');
+        if (await tipeTrigger.isVisible()) {
+          await selectRadixFullLifecycle(tipeTrigger, mapToSdiType(elem.tipeData));
+        }
+
         const inputFormat = elemModal.locator('#input-dataset-step3-modal-format-panjang');
         if (await inputFormat.isVisible()) await inputFormat.fill(elem.formatPanjang || 'VARCHAR(255)');
 
-        if (elem.sifatKewajiban === 'Optional') {
-          const kewajibanTrigger = elemModal.locator('#select-dataset-step3-modal-sifat-kewajiban');
-          if (await kewajibanTrigger.isVisible()) {
-            await kewajibanTrigger.click();
-            await page.waitForTimeout(200);
-            const opt = page.locator('[role="option"]:has-text("Optional")').first();
-            if (await opt.isVisible()) await opt.click();
-          }
+        const kewajibanTrigger = elemModal.locator('#select-dataset-step3-modal-sifat-kewajiban');
+        if (await kewajibanTrigger.isVisible()) {
+          const targetKewajiban = elem.sifatKewajiban === 'Optional' ? 'Optional' : 'Mandatory';
+          await selectRadixFullLifecycle(kewajibanTrigger, targetKewajiban);
         }
 
         await elemModal
-          .locator('#button-dataset-step3-modal-simpan, button:has-text("Tambah Elemen"), button:has-text("Simpan")')
+          .locator('#button-dataset-step3-modal-simpan, button:has-text("Tambah Kamus Data")')
           .first()
           .click();
-        await page.waitForTimeout(500);
+        await elemModal.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(400);
       }
     }
   }
