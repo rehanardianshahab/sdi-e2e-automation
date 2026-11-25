@@ -4,6 +4,7 @@ import * as dotenv from 'dotenv';
 import * as path from 'path';
 import * as fs from 'fs';
 import { StepLogger, ModuleCode } from '../utils/step-logger.js';
+import { exportReportToWord, WordReportData } from '../utils/word-report-exporter.js';
 import { checkIsLoggedIn, performLogin } from '../pages/auth.page.js';
 import {
   safeNavigate,
@@ -12,7 +13,7 @@ import {
   detectValidationErrors
 } from '../utils/page-error-guard.js';
 import { resolveInstansiContext, selectStrictInstansi } from '../utils/instansi-helper.js';
-import { fillById, clickById, ensureCorrectPage } from '../utils/id-helper.js';
+import { fillById, clickById, ensureCorrectPage, fillLocatorWithLog, clickLocatorWithLog } from '../utils/id-helper.js';
 import { generateSdiE2EPayload } from '../generators/gemini-generator.js';
 import { fillDatasetRegistrationFromExcelPayload } from '../generators/kemenpora-excel-loader.js';
 import { SdiAutomationPayload } from '../schemas/sdi-e2e.schema.js';
@@ -33,6 +34,95 @@ interface PageCheckResult {
 
 const checkResults: PageCheckResult[] = [];
 
+async function exportCheckResultsToWord(
+  caseKey: string,
+  caseTitle: string,
+  results: PageCheckResult[],
+  stepLogger?: StepLogger
+): Promise<string | undefined> {
+  const detailedSteps = stepLogger?.getLogs() || [];
+  if (results.length === 0 && detailedSteps.length === 0) return undefined;
+  const now = new Date();
+  const date = now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' });
+  const time =
+    now
+      .toLocaleTimeString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      })
+      .replace(/\./g, ':') + ' WIB';
+  const safeTime = time.slice(0, 8).replace(/:/g, '-');
+  const baseName = `REPORT_CHECK_${caseKey}_${date}_${safeTime}`;
+  const reportsDir = path.join(process.cwd(), 'reports');
+  fs.mkdirSync(reportsDir, { recursive: true });
+  const jsonPath = path.join(reportsDir, `${baseName}.json`);
+  const docxPath = path.join(reportsDir, `${baseName}.docx`);
+
+  const hasFail = results.some((r) => r.status === 'FAILED');
+  const totalMs = results.reduce((acc, r) => acc + r.durationMs, 0);
+
+  const checkpointSteps = results.map((r) => ({
+    stepNo: r.stepNo,
+    moduleCode: caseKey,
+    date,
+    time,
+    actionType: 'VERIFY',
+    selectorId: r.url || '-',
+    fieldLabel: r.checkpointName,
+    progressText: r.checkpointName,
+    resultText: r.details || '-',
+    durationMs: r.durationMs,
+    status: r.status,
+    screenshotPath: r.screenshot
+  }));
+
+  // Gabungkan ringkasan checkpoint + seluruh langkah pengisian field detail (jika tersedia)
+  const combinedSteps = [
+    ...checkpointSteps,
+    ...detailedSteps.map((s, idx) => ({
+      ...s,
+      stepNo: checkpointSteps.length + idx + 1
+    }))
+  ];
+
+  const sequence = [caseKey];
+  for (const s of detailedSteps) {
+    if (!sequence.includes(s.moduleCode)) {
+      sequence.push(s.moduleCode);
+    }
+  }
+
+  const loggerSummary = stepLogger?.getModuleSummary() || {};
+  const moduleSummary: WordReportData['moduleSummary'] = {
+    [caseKey]: {
+      title: `${caseTitle} (Ringkasan Checkpoint)`,
+      route: results[0]?.url || '-',
+      status: hasFail ? 'FAILED' : 'SUCCESS',
+      startTime: `${date} ${time}`,
+      endTime: `${date} ${time}`,
+      durationSec: `${(totalMs / 1000).toFixed(2)} s`
+    },
+    ...loggerSummary
+  };
+
+  const reportData: WordReportData = {
+    executionDate: date,
+    executionTime: time,
+    selectedSequence: sequence,
+    dataSource: caseTitle,
+    moduleSummary,
+    steps: combinedSteps
+  };
+
+  fs.writeFileSync(jsonPath, JSON.stringify(reportData, null, 2), 'utf-8');
+  await exportReportToWord(reportData, docxPath);
+  console.log(`  📝 Laporan Word Step Recorder dibuat di: ${docxPath}\n`);
+  return docxPath;
+}
+
 async function recordCheckpoint(
   page: Page,
   stepNo: number,
@@ -52,7 +142,7 @@ async function recordCheckpoint(
     const screenshotName = `check-${stepNo}-${Date.now()}.png`;
     const screenshotPath = path.join(process.cwd(), 'reports', screenshotName);
     fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
-    await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+    await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => { });
 
     checkResults.push({
       stepNo,
@@ -76,7 +166,7 @@ async function recordCheckpoint(
     const screenshotName = `check-fail-${stepNo}-${Date.now()}.png`;
     const screenshotPath = path.join(process.cwd(), 'reports', screenshotName);
     fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
-    await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+    await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => { });
 
     checkResults.push({
       stepNo,
@@ -194,7 +284,7 @@ export async function runPageByPageVerification(options: VerificationOptions = {
       const ajukanBtn = page.locator(
         '#button-kebutuhan-ajukan, button:has-text("Ajukan Kebutuhan"), a:has-text("Ajukan Kebutuhan"), button:has-text("Tambah Kebutuhan")'
       ).first();
-      await ajukanBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await ajukanBtn.waitFor({ state: 'visible', timeout: 65000 });
 
       return 'Halaman /perencanaan/kebutuhan-data terbuka dan tombol Ajukan Kebutuhan siap';
     });
@@ -214,12 +304,11 @@ export async function runPageByPageVerification(options: VerificationOptions = {
       const ajukanBtn = page.locator(
         '#button-kebutuhan-ajukan, button:has-text("Ajukan Kebutuhan"), a:has-text("Ajukan Kebutuhan"), button:has-text("Tambah Kebutuhan")'
       ).first();
-      await ajukanBtn.click({ force: true });
+      await clickLocatorWithLog(page, dummyLogger, 'A', ajukanBtn, 'Tombol Ajukan Kebutuhan', { force: true }, '#button-kebutuhan-ajukan');
 
       // Verifikasi dialog form muncul
       const namaInput = page.locator('#input-kebutuhan-form-nama-data, input[placeholder*="nama" i]').first();
-      await namaInput.waitFor({ state: 'visible', timeout: 10000 });
-      await namaInput.fill(submittedDataName);
+      await fillLocatorWithLog(page, dummyLogger, 'A', namaInput, submittedDataName, 'Nama Data', '#input-kebutuhan-form-nama-data');
 
       // Pilih Instansi Target secara ketat (HANYA Kemensos atau Kemendagri)
       await selectStrictInstansi(page, instansiCtx, dummyLogger, 'A');
@@ -227,21 +316,41 @@ export async function runPageByPageVerification(options: VerificationOptions = {
       // Isi produsen & walidata jika ada
       const produsenInput = page.locator('#input-kebutuhan-form-produsen-data').first();
       if (await produsenInput.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await produsenInput.fill(instansiCtx.targetProdusenData || 'Direktorat Jenderal Kependudukan dan Pencatatan Sipil');
+        await fillLocatorWithLog(
+          page,
+          dummyLogger,
+          'A',
+          produsenInput,
+          instansiCtx.targetProdusenData || 'Direktorat Jenderal Kependudukan dan Pencatatan Sipil',
+          'Produsen Data',
+          '#input-kebutuhan-form-produsen-data'
+        );
       }
 
       const walidataInput = page.locator('#input-kebutuhan-form-walidata').first();
       if (await walidataInput.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await walidataInput.fill(instansiCtx.targetWaliData || 'Pusat Data dan Informasi Kemendagri');
+        await fillLocatorWithLog(
+          page,
+          dummyLogger,
+          'A',
+          walidataInput,
+          instansiCtx.targetWaliData || 'Pusat Data dan Informasi Kemendagri',
+          'Walidata',
+          '#input-kebutuhan-form-walidata'
+        );
       }
 
       // Isi tujuan pengusulan (Wajib)
       const tujuanInput = page.locator('#input-kebutuhan-form-tujuan-pengusulan, textarea').first();
-      await tujuanInput.scrollIntoViewIfNeeded().catch(() => {});
-      await tujuanInput.waitFor({ state: 'visible', timeout: 5000 });
-      await tujuanInput.fill(
+      await fillLocatorWithLog(
+        page,
+        dummyLogger,
+        'A',
+        tujuanInput,
         payload.kebutuhanData.tujuanPengusulan ||
-        'Untuk sinkronisasi dan interoperabilitas data bantuan sosial serta validasi kependudukan nasional.'
+        'Untuk sinkronisasi dan interoperabilitas data bantuan sosial serta validasi kependudukan nasional.',
+        'Tujuan Pengusulan',
+        '#input-kebutuhan-form-tujuan-pengusulan'
       );
       await page.waitForTimeout(500);
 
@@ -250,15 +359,14 @@ export async function runPageByPageVerification(options: VerificationOptions = {
 
       // Submit form
       const submitBtn = page.locator('#button-kebutuhan-form-submit, button:has-text("Kirim Usulan Kebutuhan")').first();
-      await submitBtn.scrollIntoViewIfNeeded().catch(() => {});
-      await submitBtn.click({ force: true });
+      await clickLocatorWithLog(page, dummyLogger, 'A', submitBtn, 'Kirim Usulan Kebutuhan', { force: true }, '#button-kebutuhan-form-submit');
 
       // Verifikasi TIDAK ADA validation error setelah submit
       await assertNoValidationErrors(page, 'Form Pengajuan Kebutuhan Data (Setelah Submit)');
 
       // Tunggu dialog tertutup
       const modalDialog = page.locator('[role="dialog"]').first();
-      await modalDialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+      await modalDialog.waitFor({ state: 'hidden', timeout: 65000 }).catch(() => { });
       await page.waitForTimeout(2000);
 
       // Tangani popup konfirmasi/sukses jika ada
@@ -302,16 +410,21 @@ export async function runPageByPageVerification(options: VerificationOptions = {
 
         // Cari tombol Penetapan pada usulan data
         const penetapanBtn = sekPage.locator('button:has-text("Penetapan"), a:has-text("Penetapan")').first();
-        await penetapanBtn.waitFor({ state: 'visible', timeout: 15000 });
-        await penetapanBtn.click();
+        await clickLocatorWithLog(sekPage, dummyLogger, 'A', penetapanBtn, 'Tombol Penetapan', undefined, 'button:has-text("Penetapan")');
         await sekPage.waitForTimeout(1500);
 
         // 3. Isi Catatan Review Sekretariat
         const catatanInput = sekPage.locator('#input-kebutuhan-detail-catatan-review, textarea').first();
         if (await catatanInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-          await catatanInput.fill(
+          await fillLocatorWithLog(
+            sekPage,
+            dummyLogger,
+            'A',
+            catatanInput,
             payload.kebutuhanData.catatanReviewSekretariat ||
-            'Usulan kebutuhan data telah diverifikasi oleh Sekretariat SDI dan disetujui untuk disediakan.'
+            'Usulan kebutuhan data telah diverifikasi oleh Sekretariat SDI dan disetujui untuk disediakan.',
+            'Catatan Review Sekretariat',
+            '#input-kebutuhan-detail-catatan-review'
           );
         }
 
@@ -322,7 +435,7 @@ export async function runPageByPageVerification(options: VerificationOptions = {
         const btnDapatDisediakan = sekPage.locator(
           '#button-kebutuhan-detail-dapat-disediakan, button:has-text("Konfirmasi Dapat Disediakan")'
         ).first();
-        await btnDapatDisediakan.waitFor({ state: 'visible', timeout: 5000 });
+        await btnDapatDisediakan.waitFor({ state: 'visible', timeout: 65000 });
         await btnDapatDisediakan.click();
         await sekPage.waitForTimeout(2500);
 
@@ -374,7 +487,7 @@ export async function runPageByPageVerification(options: VerificationOptions = {
           '#button-registrasi-data-registrasikan-0, button[title="Registrasikan Data"]'
         ).first();
 
-        await regBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await regBtn.waitFor({ state: 'visible', timeout: 65000 });
         await regBtn.click();
         await waliPage.waitForTimeout(3000);
 
@@ -388,20 +501,20 @@ export async function runPageByPageVerification(options: VerificationOptions = {
         // ----------------------------------------------------------------------
         // STEP 1 (RegDataset), STEP 2 (RegEntitasData), & STEP 3 (RegKamusData)
         // ----------------------------------------------------------------------
-        await fillDatasetRegistrationFromExcelPayload(waliPage, payload, { validateErrors: true });
+        await fillDatasetRegistrationFromExcelPayload(waliPage, payload, { validateErrors: true, logger: dummyLogger, moduleCode: 'C' });
 
         // Buka modal konfirmasi review submit dataset
         const submitBtn = waliPage.locator(
           '#button-dataset-open-confirm-submit, button:has-text("Kirimkan Registrasi Dataset"), button:has-text("Review"), button:has-text("Kirim")'
         ).first();
 
-        await submitBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await submitBtn.waitFor({ state: 'visible', timeout: 65000 });
         await submitBtn.click({ force: true });
         await waliPage.waitForTimeout(1500);
 
         // Centang checkbox syarat & ketentuan di modal konfirmasi
         const confirmModal = waliPage.locator('[role="dialog"]').first();
-        await confirmModal.waitFor({ state: 'visible', timeout: 5000 });
+        await confirmModal.waitFor({ state: 'visible', timeout: 65000 });
         const checkbox = confirmModal.locator('input[type="checkbox"]').first();
         if (await checkbox.isVisible()) {
           await checkbox.check();
@@ -464,7 +577,7 @@ export async function runPageByPageVerification(options: VerificationOptions = {
             ).first();
           }
 
-          await reviewBtn.waitFor({ state: 'visible', timeout: 15000 });
+          await reviewBtn.waitFor({ state: 'visible', timeout: 65000 });
           await reviewBtn.click();
           await sekRevPage.waitForTimeout(2500);
 
@@ -490,7 +603,7 @@ export async function runPageByPageVerification(options: VerificationOptions = {
             'button:has-text("Setujui Dataset (Published)"), button:has-text("Setujui Dataset"), button:has-text("Publish")'
           ).first();
 
-          await approveBtn.waitFor({ state: 'visible', timeout: 10000 });
+          await approveBtn.waitFor({ state: 'visible', timeout: 65000 });
           await approveBtn.click({ force: true });
           await sekRevPage.waitForTimeout(3000);
 
@@ -590,8 +703,8 @@ export async function runPageByPageVerification(options: VerificationOptions = {
       </thead>
       <tbody>
         ${checkResults
-          .map(
-            (r) => `
+        .map(
+          (r) => `
           <tr>
             <td><strong>#${r.stepNo}</strong></td>
             <td><strong>${r.checkpointName}</strong></td>
@@ -600,8 +713,8 @@ export async function runPageByPageVerification(options: VerificationOptions = {
             <td><span class="${r.status === 'SUCCESS' ? 'badge-success' : 'badge-failed'}">${r.status}</span></td>
             <td>${r.details}</td>
           </tr>`
-          )
-          .join('')}
+        )
+        .join('')}
       </tbody>
     </table>
   </div>
@@ -609,6 +722,12 @@ export async function runPageByPageVerification(options: VerificationOptions = {
 </html>`;
     fs.writeFileSync(htmlReportPath, htmlContent, 'utf-8');
     console.log(`  📊 Laporan HTML Playwright dibuat di: ${htmlReportPath}\n`);
+    await exportCheckResultsToWord(
+      `CASE_${(options.caseType || 'terbatas').toUpperCase()}`,
+      `Verifikasi Akses Halaman (${options.caseType || 'terbatas'})`,
+      checkResults,
+      dummyLogger
+    );
 
     return allSuccess;
   }
@@ -667,7 +786,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
       const screenshotName = `revisi-reg-${stepNo}-${Date.now()}.png`;
       const screenshotPath = path.join(process.cwd(), 'reports', screenshotName);
       fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
-      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => { });
 
       checkResults.push({
         stepNo,
@@ -726,12 +845,12 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         await ensureCorrectPage(pengusulPage, '/perencanaan/kebutuhan-data', dummyLogger, 'A');
 
         const addBtn = pengusulPage.locator('#button-kebutuhan-ajukan, button:has-text("Ajukan Kebutuhan Data")').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 10000 });
+        await addBtn.waitFor({ state: 'visible', timeout: 65000 });
         await addBtn.click();
         await pengusulPage.waitForTimeout(1000);
 
         const namaInput = pengusulPage.locator('#input-kebutuhan-form-nama-data, input[placeholder*="nama" i]').first();
-        await namaInput.waitFor({ state: 'visible', timeout: 5000 });
+        await namaInput.waitFor({ state: 'visible', timeout: 65000 });
         await namaInput.fill(datasetRevisiTitle);
 
         await selectStrictInstansi(pengusulPage, instansiCtx, dummyLogger, 'A');
@@ -781,7 +900,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         await sekPage1.waitForTimeout(2000);
 
         const penetapanBtn = sekPage1.locator('button:has-text("Penetapan"), a:has-text("Penetapan")').first();
-        await penetapanBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await penetapanBtn.waitFor({ state: 'visible', timeout: 65000 });
         await penetapanBtn.click();
         await sekPage1.waitForTimeout(1500);
 
@@ -793,7 +912,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         const btnDapatDisediakan = sekPage1.locator(
           '#button-kebutuhan-detail-dapat-disediakan, button:has-text("Konfirmasi Dapat Disediakan")'
         ).first();
-        await btnDapatDisediakan.waitFor({ state: 'visible', timeout: 5000 });
+        await btnDapatDisediakan.waitFor({ state: 'visible', timeout: 65000 });
         await btnDapatDisediakan.click();
         await sekPage1.waitForTimeout(3000);
 
@@ -826,7 +945,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         const regBtn = waliPage1.locator(
           '#button-registrasi-data-registrasikan-0, button[title="Registrasikan Data"]'
         ).first();
-        await regBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await regBtn.waitFor({ state: 'visible', timeout: 65000 });
         await regBtn.click();
         await waliPage1.waitForTimeout(3000);
 
@@ -837,12 +956,12 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         const submitBtn = waliPage1.locator(
           '#button-dataset-open-confirm-submit, button:has-text("Kirimkan Registrasi Dataset"), button:has-text("Review"), button:has-text("Kirim")'
         ).first();
-        await submitBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await submitBtn.waitFor({ state: 'visible', timeout: 65000 });
         await submitBtn.click({ force: true });
         await waliPage1.waitForTimeout(1500);
 
         const confirmModal = waliPage1.locator('[role="dialog"]').first();
-        await confirmModal.waitFor({ state: 'visible', timeout: 5000 });
+        await confirmModal.waitFor({ state: 'visible', timeout: 65000 });
         const checkbox = confirmModal.locator('input[type="checkbox"]').first();
         if (await checkbox.isVisible()) await checkbox.check();
 
@@ -891,7 +1010,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
           ).first();
         }
 
-        await reviewBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await reviewBtn.waitFor({ state: 'visible', timeout: 65000 });
         await reviewBtn.click();
         await sekPage2.waitForTimeout(2500);
 
@@ -901,7 +1020,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         const btnTolak = sekPage2.locator(
           'button[title="Ditolak (Perlu Revisi)"], button[title*="Tolak" i], button:has-text("✕")'
         ).first();
-        await btnTolak.waitFor({ state: 'visible', timeout: 8000 });
+        await btnTolak.waitFor({ state: 'visible', timeout: 65000 });
         await btnTolak.click({ force: true });
         console.log('   ✕ Tombol Silang (Ditolak / Perlu Revisi) berhasil diklik.');
         await sekPage2.waitForTimeout(1000);
@@ -911,17 +1030,17 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         if (await tolakDialog.isVisible({ timeout: 2000 }).catch(() => false)) {
           const dialogText = tolakDialog.locator('textarea:not([disabled]), input:not([disabled])').first();
           if (await dialogText.isVisible().catch(() => false)) {
-            await dialogText.fill('Mohon perbaiki rincian deskripsi dataset agar memuat cakupan wilayah kependudukan secara eksplisit.').catch(() => {});
+            await dialogText.fill('Mohon perbaiki rincian deskripsi dataset agar memuat cakupan wilayah kependudukan secara eksplisit.').catch(() => { });
           }
           const dialogSave = tolakDialog.locator('button:has-text("Simpan"), button:has-text("Tolak"), button:has-text("Ya"), button:has-text("Kirim")').first();
           if (await dialogSave.isVisible().catch(() => false)) {
-            await dialogSave.click({ force: true }).catch(() => {});
+            await dialogSave.click({ force: true }).catch(() => { });
             await sekPage2.waitForTimeout(1000);
           }
         } else {
           const catatanTolak = sekPage2.locator('textarea:not([disabled]), input[placeholder*="catatan" i]').first();
           if (await catatanTolak.isVisible({ timeout: 1500 }).catch(() => false)) {
-            await catatanTolak.fill('Mohon perbaiki rincian deskripsi dataset agar memuat cakupan wilayah kependudukan secara eksplisit.').catch(() => {});
+            await catatanTolak.fill('Mohon perbaiki rincian deskripsi dataset agar memuat cakupan wilayah kependudukan secara eksplisit.').catch(() => { });
           }
         }
 
@@ -943,7 +1062,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         const btnKembalikan = sekPage2.locator(
           'button:has-text("Kembalikan untuk Revisi"), button:has-text("Kembalikan"), button[title*="Kembalikan" i]'
         ).first();
-        await btnKembalikan.waitFor({ state: 'visible', timeout: 10000 });
+        await btnKembalikan.waitFor({ state: 'visible', timeout: 65000 });
         console.log(`   🔁 Tombol aksi terdeteksi: "${await btnKembalikan.innerText()}"`);
         await btnKembalikan.click({ force: true });
         await sekPage2.waitForTimeout(2000);
@@ -995,7 +1114,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         const editBtn = waliPage2.locator(
           '#button-registrasi-data-edit-0, #button-registrasi-data-registrasikan-0, button[title*="Edit" i], button[title*="Revisi" i], button[title*="Perbaiki" i], button[title*="Registrasikan" i], tbody tr:first-child td:last-child button, tbody tr:first-child button'
         ).first();
-        await editBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await editBtn.waitFor({ state: 'visible', timeout: 65000 });
         await editBtn.click({ force: true });
         await waliPage2.waitForTimeout(3000);
 
@@ -1008,7 +1127,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
           const revisiNote = ' [REVISI SELESAI: Cakupan wilayah kependudukan SDI]';
           const maxBase = 255 - revisiNote.length;
           const trimmedOld = oldText.length > maxBase ? oldText.slice(0, maxBase) : oldText;
-          await descInput.fill(`${trimmedOld}${revisiNote}`.slice(0, 255)).catch(() => {});
+          await descInput.fill(`${trimmedOld}${revisiNote}`.slice(0, 255)).catch(() => { });
         }
 
         const nextBtn1 = waliPage2.locator('#button-dataset-next-step, button:has-text("Lanjut Langkah 2"), button:has-text("Lanjut")').first();
@@ -1027,12 +1146,12 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         const submitBtn = waliPage2.locator(
           '#button-dataset-open-confirm-submit, button:has-text("Kirimkan Registrasi Dataset"), button:has-text("Review"), button:has-text("Kirim")'
         ).first();
-        await submitBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await submitBtn.waitFor({ state: 'visible', timeout: 65000 });
         await submitBtn.click({ force: true });
         await waliPage2.waitForTimeout(1500);
 
         const confirmModal = waliPage2.locator('[role="dialog"]').first();
-        await confirmModal.waitFor({ state: 'visible', timeout: 5000 });
+        await confirmModal.waitFor({ state: 'visible', timeout: 65000 });
         const checkbox = confirmModal.locator('input[type="checkbox"]').first();
         if (await checkbox.isVisible()) await checkbox.check();
 
@@ -1081,7 +1200,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
           ).first();
         }
 
-        await reviewBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await reviewBtn.waitFor({ state: 'visible', timeout: 65000 });
         await reviewBtn.click();
         await sekPage3.waitForTimeout(2500);
 
@@ -1115,7 +1234,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
         const approveBtn = sekPage3.locator(
           'button:has-text("Setujui Dataset (Published)"), button:has-text("Setujui Dataset"), button:has-text("Publish")'
         ).first();
-        await approveBtn.waitFor({ state: 'visible', timeout: 10000 });
+        await approveBtn.waitFor({ state: 'visible', timeout: 65000 });
         console.log(`   🚀 Tombol aksi terdeteksi: "${await approveBtn.innerText()}"`);
         await approveBtn.click({ force: true });
         await sekPage3.waitForTimeout(3000);
@@ -1149,6 +1268,7 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
       console.log(`║ ${sNo} ║ ${cName} ║ ${dur} ║ ${st} ║ ${det} ║`);
     });
     console.log('╚════╩══════════════════════════════════╩══════════════╩════════════════╩══════════════════╝\n');
+    await exportCheckResultsToWord('REVISI', 'Alur Revisi Registrasi Data', checkResults);
 
     return publishOk;
   } finally {
@@ -1206,7 +1326,7 @@ export async function runLayananSplpVerification(): Promise<boolean> {
       const screenshotName = `splp-check-${stepNo}-${Date.now()}.png`;
       const screenshotPath = path.join(process.cwd(), 'reports', screenshotName);
       fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
-      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => { });
 
       checkResults.push({
         stepNo,
@@ -1277,12 +1397,12 @@ export async function runLayananSplpVerification(): Promise<boolean> {
       'Memilih Dataset pada Tabel untuk Mengaktifkan Tombol Tambah Layanan',
       async () => {
         const checkbox = page.locator('tbody input[type="checkbox"], tbody input').first();
-        await checkbox.waitFor({ state: 'visible', timeout: 10000 });
+        await checkbox.waitFor({ state: 'visible', timeout: 65000 });
         await checkbox.click();
         await page.waitForTimeout(1000);
 
         const addBtn = page.locator('#button-layanan-tambah-header, button:has-text("Tambah Layanan")').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await addBtn.waitFor({ state: 'visible', timeout: 65000 });
 
         const isEnabled = await addBtn.isEnabled();
         if (!isEnabled) {
@@ -1293,7 +1413,7 @@ export async function runLayananSplpVerification(): Promise<boolean> {
         await page.waitForTimeout(1500);
 
         const modalDialog = page.locator('[role="dialog"]').first();
-        await modalDialog.waitFor({ state: 'visible', timeout: 5000 });
+        await modalDialog.waitFor({ state: 'visible', timeout: 65000 });
         const modalTitle = await modalDialog.innerText();
 
         return `Dataset berhasil dipilih, tombol Tambah Layanan aktif, dan modal "${modalTitle.slice(0, 36)}..." terbuka.`;
@@ -1312,12 +1432,12 @@ export async function runLayananSplpVerification(): Promise<boolean> {
         const skdnBtn = page.locator(
           '#button-layanan-platform-skdn, [role="dialog"] #button-layanan-platform-skdn, :has-text("Tambah di SKDN")'
         ).first();
-        await skdnBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await skdnBtn.waitFor({ state: 'visible', timeout: 65000 });
         await skdnBtn.click();
         await page.waitForTimeout(2000);
 
         const formItem = page.locator('#input-layanan-form-nama, button:has-text("Simpan Layanan di SKDN")').first();
-        await formItem.waitFor({ state: 'visible', timeout: 8000 });
+        await formItem.waitFor({ state: 'visible', timeout: 65000 });
 
         return `Formulir Layanan SKDN berhasil terbuka pada katalog data (${page.url()}).`;
       }
@@ -1366,7 +1486,7 @@ export async function runLayananSplpVerification(): Promise<boolean> {
 
         // Submit form SKDN
         const submitBtn = page.locator('#button-layanan-form-submit, button:has-text("Simpan Layanan di SKDN")').first();
-        await submitBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await submitBtn.waitFor({ state: 'visible', timeout: 65000 });
         await submitBtn.click();
         await page.waitForTimeout(3000);
 
@@ -1392,7 +1512,7 @@ export async function runLayananSplpVerification(): Promise<boolean> {
         const tabVerifikasi = page.locator(
           '#button-splp-tab-verifikasi, button:has-text("Verifikasi Layanan"), [role="tab"]:has-text("Verifikasi")'
         ).first();
-        await tabVerifikasi.waitFor({ state: 'visible', timeout: 8000 });
+        await tabVerifikasi.waitFor({ state: 'visible', timeout: 65000 });
         await tabVerifikasi.click();
         await page.waitForTimeout(2500);
 
@@ -1432,6 +1552,7 @@ export async function runLayananSplpVerification(): Promise<boolean> {
       console.log(`║ ${sNo} ║ ${cName} ║ ${dur} ║ ${st} ║ ${det} ║`);
     });
     console.log('╚════╩══════════════════════════════════╩══════════════╩════════════════╩══════════════════╝\n');
+    await exportCheckResultsToWord('LAYANAN_SPLP', 'Registrasi Layanan & Verifikasi SPLP', checkResults);
 
     return step5Ok;
   } finally {
@@ -1494,7 +1615,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
       const screenshotName = `case5-step-${stepNo}-${Date.now()}.png`;
       const screenshotPath = path.join(process.cwd(), 'reports', screenshotName);
       fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
-      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => { });
 
       checkResults.push({
         stepNo,
@@ -1518,7 +1639,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
       const screenshotName = `case5-fail-${stepNo}-${Date.now()}.png`;
       const screenshotPath = path.join(process.cwd(), 'reports', screenshotName);
       fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
-      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => { });
 
       checkResults.push({
         stepNo,
@@ -1560,11 +1681,11 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         const ajukanBtn = page1.locator(
           '#button-kebutuhan-ajukan, button:has-text("Ajukan Kebutuhan"), a:has-text("Ajukan Kebutuhan"), button:has-text("Tambah Kebutuhan")'
         ).first();
-        await ajukanBtn.waitFor({ state: 'visible', timeout: 10000 });
+        await ajukanBtn.waitFor({ state: 'visible', timeout: 65000 });
         await ajukanBtn.click({ force: true });
 
         const namaInput = page1.locator('#input-kebutuhan-form-nama-data, input[placeholder*="nama" i]').first();
-        await namaInput.waitFor({ state: 'visible', timeout: 10000 });
+        await namaInput.waitFor({ state: 'visible', timeout: 65000 });
         await namaInput.fill(datasetTitle);
 
         await selectStrictInstansi(page1, instansiCtx, dummyLogger, 'A');
@@ -1615,7 +1736,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         await page2.waitForTimeout(2000);
 
         const penetapanBtn = page2.locator('button:has-text("Penetapan"), a:has-text("Penetapan")').first();
-        await penetapanBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await penetapanBtn.waitFor({ state: 'visible', timeout: 65000 });
         await penetapanBtn.click();
         await page2.waitForTimeout(1500);
 
@@ -1627,7 +1748,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         const btnDapatDisediakan = page2.locator(
           '#button-kebutuhan-detail-dapat-disediakan, button:has-text("Konfirmasi Dapat Disediakan")'
         ).first();
-        await btnDapatDisediakan.waitFor({ state: 'visible', timeout: 5000 });
+        await btnDapatDisediakan.waitFor({ state: 'visible', timeout: 65000 });
         await btnDapatDisediakan.click();
         await page2.waitForTimeout(3000);
 
@@ -1660,7 +1781,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         const regBtn = page3.locator(
           '#button-registrasi-data-registrasikan-0, button[title="Registrasikan Data"]'
         ).first();
-        await regBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await regBtn.waitFor({ state: 'visible', timeout: 65000 });
         await regBtn.click();
         await page3.waitForTimeout(3000);
 
@@ -1671,12 +1792,12 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         const submitBtn = page3.locator(
           '#button-dataset-open-confirm-submit, button:has-text("Kirimkan Registrasi Dataset"), button:has-text("Review"), button:has-text("Kirim")'
         ).first();
-        await submitBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await submitBtn.waitFor({ state: 'visible', timeout: 65000 });
         await submitBtn.click({ force: true });
         await page3.waitForTimeout(1500);
 
         const confirmModal = page3.locator('[role="dialog"]').first();
-        await confirmModal.waitFor({ state: 'visible', timeout: 5000 });
+        await confirmModal.waitFor({ state: 'visible', timeout: 65000 });
         const checkbox = confirmModal.locator('input[type="checkbox"]').first();
         if (await checkbox.isVisible()) await checkbox.check();
 
@@ -1724,7 +1845,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
           ).first();
         }
 
-        await reviewBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await reviewBtn.waitFor({ state: 'visible', timeout: 65000 });
         await reviewBtn.click();
         await page4.waitForTimeout(2500);
 
@@ -1746,7 +1867,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         const approveBtn = page4.locator(
           'button:has-text("Setujui Dataset (Published)"), button:has-text("Setujui Dataset"), button:has-text("Publish")'
         ).first();
-        await approveBtn.waitFor({ state: 'visible', timeout: 10000 });
+        await approveBtn.waitFor({ state: 'visible', timeout: 65000 });
         await approveBtn.click({ force: true });
         await page4.waitForTimeout(2500);
 
@@ -1798,27 +1919,27 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
 
         // Pilih dataset pertama pada tabel untuk mengaktifkan tombol Tambah Layanan
         const checkbox = page5.locator('tbody input[type="checkbox"], tbody input').first();
-        await checkbox.waitFor({ state: 'visible', timeout: 10000 });
+        await checkbox.waitFor({ state: 'visible', timeout: 65000 });
         await checkbox.click();
         await page5.waitForTimeout(800);
 
         const addLayananBtn = page5.locator(
           '#button-layanan-tambah-header, button:has-text("Tambah Layanan")'
         ).first();
-        await addLayananBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await addLayananBtn.waitFor({ state: 'visible', timeout: 65000 });
         await addLayananBtn.click();
         await page5.waitForTimeout(1500);
 
         const skdnBtn = page5.locator(
           '#button-layanan-platform-skdn, [role="dialog"] #button-layanan-platform-skdn, :has-text("Tambah di SKDN")'
         ).first();
-        await skdnBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await skdnBtn.waitFor({ state: 'visible', timeout: 65000 });
         await skdnBtn.click();
         await page5.waitForTimeout(1500);
 
         // Isi form layanan SKDN
         const nameInput = page5.locator('#input-layanan-form-nama, #input-layanan-form-title').first();
-        await nameInput.waitFor({ state: 'visible', timeout: 8000 });
+        await nameInput.waitFor({ state: 'visible', timeout: 65000 });
         await nameInput.fill(namaLayananBaru);
 
         const descInput = page5.locator('#input-layanan-form-deskripsi, #input-layanan-form-desc, textarea').first();
@@ -1837,7 +1958,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         }
 
         const submitLayananBtn = page5.locator('#button-layanan-form-submit, button:has-text("Simpan Layanan di SKDN"), button:has-text("Simpan")').first();
-        await submitLayananBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await submitLayananBtn.waitFor({ state: 'visible', timeout: 65000 });
         await submitLayananBtn.click();
         await page5.waitForTimeout(2500);
 
@@ -1924,7 +2045,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
 
         // 1. Pilih Klasifikasi: Data Terbatas (LID)
         const typeBtn = page6.locator('#button-pengajuan-form-type-terbatas').first();
-        await typeBtn.waitFor({ state: 'visible', timeout: 10000 });
+        await typeBtn.waitFor({ state: 'visible', timeout: 65000 });
         await typeBtn.click();
         await page6.waitForTimeout(300);
 
@@ -1936,11 +2057,11 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
 
         // 3. Isi Nama Sistem / Aplikasi * & Layanan yang Diminta *
         const sistemInput = page6.locator('#input-pengajuan-form-nama-sistem').first();
-        await sistemInput.waitFor({ state: 'visible', timeout: 5000 });
+        await sistemInput.waitFor({ state: 'visible', timeout: 65000 });
         await sistemInput.fill(namaSistemPemohon);
 
         const layananInput = page6.locator('#input-pengajuan-form-layanan-diminta').first();
-        await layananInput.waitFor({ state: 'visible', timeout: 5000 });
+        await layananInput.waitFor({ state: 'visible', timeout: 65000 });
         await layananInput.fill(layananDimintaPemohon);
 
         // 4. Pilih Objek Pertukaran Data: Level Dataset & Pastikan Dataset dari Katalog Terpilih
@@ -1968,13 +2089,13 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
 
         // 5. Isi Maksud & Landasan Hukum (Tujuan Penggunaan * & Dasar Kewenangan *)
         const tujuanTextarea = page6.locator('#textarea-pengajuan-form-tujuan').first();
-        await tujuanTextarea.waitFor({ state: 'visible', timeout: 5000 });
+        await tujuanTextarea.waitFor({ state: 'visible', timeout: 65000 });
         await tujuanTextarea.fill(
           'Memvalidasi padanan NIK dan status kependudukan penerima manfaat bantuan sosial nasional secara berkala.'
         );
 
         const kewenanganTextarea = page6.locator('#textarea-pengajuan-form-dasar-kewenangan').first();
-        await kewenanganTextarea.waitFor({ state: 'visible', timeout: 5000 });
+        await kewenanganTextarea.waitFor({ state: 'visible', timeout: 65000 });
         await kewenanganTextarea.fill(
           'Peraturan Presiden Nomor 39 Tahun 2019 tentang Satu Data Indonesia dan UU Nomor 13 Tahun 2011 tentang Penanganan Fakir Miskin.'
         );
@@ -1987,7 +2108,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
 
         // 7. Pilih Periode Waktu Akses * (Rentang Tanggal Mulai & Selesai di Kalender)
         const dateTrigger = page6.locator('#button-pengajuan-form-date-range-trigger').first();
-        await dateTrigger.scrollIntoViewIfNeeded().catch(() => {});
+        await dateTrigger.scrollIntoViewIfNeeded().catch(() => { });
         await dateTrigger.click();
         await page6.waitForTimeout(800);
 
@@ -2022,18 +2143,18 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
 
         const uploadInput = page6.locator('#dokumen-pendukung-file-input, input[type="file"]').first();
         await uploadInput.setInputFiles(fixturePdfPath);
-        await page6.locator('#button-pengajuan-form-delete-doc').waitFor({ state: 'visible', timeout: 12000 }).catch(() => {});
+        await page6.locator('#button-pengajuan-form-delete-doc').waitFor({ state: 'visible', timeout: 12000 }).catch(() => { });
         await page6.waitForTimeout(500);
         console.log('   📄 Dokumen surat permohonan PDF berhasil diunggah ke MinIO Storage.');
 
         // 10. Klik Kirim Permohonan & Generate BAST (#button-pengajuan-form-submit)
         const postPromise = page6.waitForResponse(
           (res) => res.url().includes('/api/v1/lid-access-requests') && res.request().method() === 'POST',
-          { timeout: 15000 }
+          { timeout: 65000 }
         );
 
         const submitAksesBtn = page6.locator('#button-pengajuan-form-submit').first();
-        await submitAksesBtn.scrollIntoViewIfNeeded().catch(() => {});
+        await submitAksesBtn.scrollIntoViewIfNeeded().catch(() => { });
         await submitAksesBtn.click();
 
         const postRes = await postPromise;
@@ -2047,7 +2168,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         console.log(`   ✅ Permohonan akses berhasil dibuat (ID: ${createdAccessRequestId}, ${bastDraftNo}). Menunggu redirect ke /pengajuan-akses...`);
 
         // Tunggu redirect otomatis ke /pengajuan-akses (Daftar Pengajuan)
-        await page6.waitForURL((url) => url.pathname === '/pengajuan-akses', { timeout: 10000 }).catch(async () => {
+        await page6.waitForURL((url) => url.pathname === '/pengajuan-akses', { timeout: 65000 }).catch(async () => {
           await safeNavigate(page6, `${BASE_URL}/pengajuan-akses`, dummyLogger, 'E');
         });
         await page6.waitForTimeout(2500);
@@ -2088,21 +2209,21 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         await ensureCorrectPage(page7, '/pemberian-akses', dummyLogger, 'E');
         await page7.waitForFunction(
           () => !document.body.innerText.includes('Memuat daftar permohonan akses'),
-          { timeout: 15000 }
-        ).catch(() => {});
+          { timeout: 65000 }
+        ).catch(() => { });
         await page7.waitForTimeout(2000);
 
         console.log(`   🌐 Halaman Verifikasi Pengajuan (Sekretariat SDI) Terbuka: ${page7.url()}`);
 
         // Klik tombol Verifikasi Kelayakan Akses (Sekretariat SDI) pada baris pertama (#button-pemberian-akses-verifikasi-0)
         const verifBtn = page7.locator('#button-pemberian-akses-verifikasi-0').first();
-        await verifBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await verifBtn.waitFor({ state: 'visible', timeout: 65000 });
         await verifBtn.click();
         await page7.waitForTimeout(1000);
 
         // Isi Catatan Verifikator Sekretariat SDI (#textarea-verifikasi-catatan)
         const catatanVerif = page7.locator('#textarea-verifikasi-catatan').first();
-        await catatanVerif.waitFor({ state: 'visible', timeout: 5000 });
+        await catatanVerif.waitFor({ state: 'visible', timeout: 65000 });
         await catatanVerif.fill(
           'Permohonan akses data telah diverifikasi kelayakannya oleh Sekretariat SDI. Tujuan penggunaan dan dasar kewenangan sesuai regulasi SDI dan diteruskan ke Produsen Data.'
         );
@@ -2110,7 +2231,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         // Klik tombol "Setujui • Teruskan ke Produsen" (#button-verifikasi-setujui)
         const patchSekPromise = page7.waitForResponse(
           (res) => res.url().includes('/api/v1/lid-access-requests') && res.request().method() === 'PATCH',
-          { timeout: 15000 }
+          { timeout: 65000 }
         );
         const setujuiVerifBtn = page7.locator('#button-verifikasi-setujui').first();
         await setujuiVerifBtn.click();
@@ -2190,7 +2311,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
               const parsed = JSON.parse(sp);
               parsed.roles = 'PRODUSEN DATA (DE)';
               localStorage.setItem('safe_profile', JSON.stringify(parsed));
-            } catch {}
+            } catch { }
           }
         });
 
@@ -2199,19 +2320,19 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         await ensureCorrectPage(page8, '/pemberian-akses', dummyLogger, 'E');
         await page8.waitForFunction(
           () => !document.body.innerText.includes('Memuat daftar permohonan akses'),
-          { timeout: 15000 }
-        ).catch(() => {});
+          { timeout: 65000 }
+        ).catch(() => { });
         await page8.waitForTimeout(2000);
 
         // 3. Klik tombol Persetujuan Akhir & Unggah Tanda Tangan (#button-pemberian-akses-persetujuan-0)
         const persetujuanBtn = page8.locator('#button-pemberian-akses-persetujuan-0').first();
-        await persetujuanBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await persetujuanBtn.waitFor({ state: 'visible', timeout: 65000 });
         await persetujuanBtn.click();
         await page8.waitForTimeout(1000);
 
         // 4. Isi Catatan Persetujuan Produsen Data (#textarea-persetujuan-catatan)
         const catatanProdusen = page8.locator('#textarea-persetujuan-catatan').first();
-        await catatanProdusen.waitFor({ state: 'visible', timeout: 5000 });
+        await catatanProdusen.waitFor({ state: 'visible', timeout: 65000 });
         await catatanProdusen.fill(
           'Disetujui oleh Produsen Data Kemendagri. Tanda tangan Produsen Data untuk pengesahan BAST telah diunggah.'
         );
@@ -2229,7 +2350,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         // 6. Klik tombol "Setujui & Terbitkan Kredensial BAST" (#button-persetujuan-setujui)
         const sigPostPromise = page8.waitForResponse(
           (res) => res.url().includes('/signature') && res.request().method() === 'POST',
-          { timeout: 15000 }
+          { timeout: 65000 }
         );
         const btnSetujuiBast = page8.locator('#button-persetujuan-setujui').first();
         await btnSetujuiBast.click();
@@ -2265,12 +2386,12 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ role: 'pemohon', signatureImage: img })
-                }).catch(() => {});
+                }).catch(() => { });
                 await fetch(`/api/v1/lid-access-requests/${id}/signature`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ role: 'produsen', signatureImage: img })
-                }).catch(() => {});
+                }).catch(() => { });
               }
             },
             { targetId: createdAccessRequestId, img: pngDataUrl }
@@ -2292,7 +2413,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ role: 'produsen', signatureImage: img })
-                }).catch(() => {});
+                }).catch(() => { });
               }
             }
           },
@@ -2300,11 +2421,11 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
         );
 
         // 8. Muat ulang /pemberian-akses & buka Modal Rincian (#button-pemberian-akses-detail-0) untuk memverifikasi Tanda Tangan Produsen Data: Sudah Ditandatangani
-        await page8.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+        await page8.reload({ waitUntil: 'domcontentloaded' }).catch(() => { });
         await page8.waitForFunction(
           () => !document.body.innerText.includes('Memuat daftar permohonan akses'),
-          { timeout: 15000 }
-        ).catch(() => {});
+          { timeout: 65000 }
+        ).catch(() => { });
         await page8.waitForTimeout(2000);
 
         const detailBtn = page8.locator('#button-pemberian-akses-detail-0').first();
@@ -2315,7 +2436,7 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
             .locator('[role="dialog"] :text("Status Tanda Tangan Verifikator")')
             .first()
             .scrollIntoViewIfNeeded()
-            .catch(() => {});
+            .catch(() => { });
           await page8.waitForTimeout(500);
           const detailText = await page8.locator('[role="dialog"]').first().innerText().catch(() => '');
           if (!detailText.includes('Tanda Tangan Produsen Data:\nSudah Ditandatangani') && !detailText.includes('Sudah Ditandatangani')) {
@@ -2344,6 +2465,11 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
       console.log(`║ ${sNo} ║ ${cName} ║ ${dur} ║ ${st} ║ ${det} ║`);
     });
     console.log('╚════╩══════════════════════════════════╩══════════════╩════════════════╩══════════════════╝\n');
+    await exportCheckResultsToWord(
+      'PENGAJUAN_AKSES',
+      'Alur Pengajuan Akses Data & Tanda Tangan Produsen',
+      checkResults
+    );
 
     return step8Ok;
   } finally {

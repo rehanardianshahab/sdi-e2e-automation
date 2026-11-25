@@ -210,6 +210,7 @@ async function main() {
   const browser = await chromium.launch({ headless: isHeadless, slowMo: 100 });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
+  logger.setPage(page);
 
   try {
     // ══════════════════════════════════════════════════════════════════════
@@ -264,9 +265,11 @@ async function main() {
   } finally {
     await browser.close();
     logger.printTerminalSummary();
-    const reportPaths = logger.saveReports();
+    const reportPaths = await logger.saveReports();
     console.log(`  📄 File Report Markdown : ${reportPaths.markdownPath}`);
-    console.log(`  📊 File Report JSON     : ${reportPaths.jsonPath}\n`);
+    console.log(`  📊 File Report JSON     : ${reportPaths.jsonPath}`);
+    console.log(`  📝 File Report Word     : ${reportPaths.docxPath}`);
+    console.log(`  📸 Folder Screenshots   : ${logger.getScreenshotsDir()}\n`);
 
     if (logger.hasFailures()) {
       try {

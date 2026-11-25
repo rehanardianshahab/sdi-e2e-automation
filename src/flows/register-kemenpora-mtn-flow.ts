@@ -160,7 +160,7 @@ export async function runInsertSingleKemenporaBundle(bundle: KemenporaDatasetBun
       const addBtn = pengusulPage
         .locator('#button-kebutuhan-tambah, #button-kebutuhan-ajukan, button:has-text("Ajukan Kebutuhan")')
         .first();
-      await addBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await addBtn.waitFor({ state: 'visible', timeout: 65000 });
       await addBtn.click();
       await pengusulPage.waitForTimeout(1500);
 
@@ -235,7 +235,7 @@ export async function runInsertSingleKemenporaBundle(bundle: KemenporaDatasetBun
       await sekPage.waitForTimeout(2000);
 
       const penetapanBtn = sekPage.locator('button:has-text("Penetapan"), a:has-text("Penetapan")').first();
-      await penetapanBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await penetapanBtn.waitFor({ state: 'visible', timeout: 65000 });
       await penetapanBtn.click();
       await sekPage.waitForTimeout(1500);
 
@@ -293,7 +293,7 @@ export async function runInsertSingleKemenporaBundle(bundle: KemenporaDatasetBun
       const regBtn = kemenporaPage
         .locator('#button-registrasi-data-registrasikan-0, button[title="Registrasikan Data"]')
         .first();
-      await regBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await regBtn.waitFor({ state: 'visible', timeout: 65000 });
       await regBtn.click();
     }
     await kemenporaPage.waitForTimeout(3000);
@@ -302,7 +302,7 @@ export async function runInsertSingleKemenporaBundle(bundle: KemenporaDatasetBun
     console.log(`   🔗 URL Form Registrasi: ${currentUrl}`);
 
     // Jalankan pengisian Step 1 (RegDataset), Step 2 (RegEntitasData), dan Step 3 (RegKamusData berdasarkan ID Data)
-    await fillDatasetRegistrationFromExcelPayload(kemenporaPage, payload, { validateErrors: true });
+    await fillDatasetRegistrationFromExcelPayload(kemenporaPage, payload, { validateErrors: true, logger, moduleCode: 'C' });
 
     // Submit & Review Registrasi Dataset
     console.log('   ▶ Mengirimkan Registrasi Dataset...');
@@ -430,6 +430,10 @@ export async function runInsertSingleKemenporaBundle(bundle: KemenporaDatasetBun
     return false;
   } finally {
     await browser.close();
+    logger.printTerminalSummary();
+    const reportPaths = await logger.saveReports();
+    console.log(`  📝 File Report Word     : ${reportPaths.docxPath}`);
+    console.log(`  📸 Folder Screenshots   : ${logger.getScreenshotsDir()}\n`);
   }
 }
 

@@ -1,10 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import { SdiAutomationPayload } from '../schemas/sdi-e2e.schema.js';
 import { resolveInstansiContext } from '../utils/instansi-helper.js';
 import { assertNoValidationErrors } from '../utils/page-error-guard.js';
+import { StepLogger, ModuleCode } from '../utils/step-logger.js';
+import { fillLocatorWithLog, clickLocatorWithLog, selectLocatorWithLog } from '../utils/id-helper.js';
 
 export interface RegDatasetRow {
   idDataset: string;       // e.g. DS-PORA-001 s.d. DS-PORA-030
@@ -568,12 +570,44 @@ export function buildSdiPayloadFromKemenporaExcel(options?: {
 export async function fillDatasetRegistrationFromExcelPayload(
   page: Page,
   payload: SdiAutomationPayload,
-  options?: { validateErrors?: boolean }
+  options?: { validateErrors?: boolean; logger?: StepLogger; moduleCode?: ModuleCode }
 ): Promise<void> {
   const step1 = payload.registrasiDataset.step1Informasi;
   const step2List = payload.registrasiDataset.step2Entitas;
   const step3List = payload.registrasiDataset.step3KamusData;
   const validate = options?.validateErrors !== false;
+  const logger = options?.logger;
+  const mod: ModuleCode = options?.moduleCode || 'C';
+
+  const fillField = async (loc: Locator, val: string, label: string, hint: string) => {
+    if (logger) {
+      await fillLocatorWithLog(page, logger, mod, loc, val, label, hint);
+    } else {
+      await loc.fill(val);
+    }
+  };
+
+  const clickField = async (loc: Locator, label: string, hint: string) => {
+    if (logger) {
+      await clickLocatorWithLog(page, logger, mod, loc, label, { force: true }, hint);
+    } else {
+      await loc.click({ force: true });
+    }
+  };
+
+  const selectField = async (
+    loc: Locator,
+    opt: Parameters<Locator['selectOption']>[0],
+    label: string,
+    hint: string
+  ) => {
+    if (logger) {
+      await selectLocatorWithLog(page, logger, mod, loc, opt, label, hint);
+    } else {
+      await loc.selectOption(opt);
+      await loc.dispatchEvent('change').catch(() => {});
+    }
+  };
 
   // ==========================================================================
   // STEP 1: INSERT DATASET DARI WORKSHEET RegDataset
@@ -583,7 +617,12 @@ export async function fillDatasetRegistrationFromExcelPayload(
   );
   const descInput = page.locator('#input-dataset-step1-deskripsi, textarea').first();
   if (await descInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-    await descInput.fill((step1.deskripsi || 'Tabel untuk menyimpan data keolahragaan').slice(0, 255));
+    await fillField(
+      descInput,
+      (step1.deskripsi || 'Tabel untuk menyimpan data keolahragaan').slice(0, 255),
+      'Deskripsi Dataset',
+      '#input-dataset-step1-deskripsi'
+    );
   }
 
   // Klasifikasi Risiko: Terbuka | Terbatas | Tertutup
@@ -597,13 +636,13 @@ export async function fillDatasetRegistrationFromExcelPayload(
   if (await specificRisikoBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
     const btnClass = (await specificRisikoBtn.getAttribute('class')) || '';
     if (!btnClass.includes('emerald') && !btnClass.includes('primary')) {
-      await specificRisikoBtn.click({ force: true });
+      await clickField(specificRisikoBtn, `Klasifikasi Risiko: ${targetKlasifikasi}`, risikoIdMap[targetKlasifikasi] || '#button-dataset-step1-risiko-terbatas');
     }
     console.log(`      🏷️ Klasifikasi Risiko: ${targetKlasifikasi}`);
   } else {
     const fallbackRisikoBtn = page.locator(`button:has-text("${targetKlasifikasi}")`).first();
     if (await fallbackRisikoBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await fallbackRisikoBtn.click({ force: true });
+      await clickField(fallbackRisikoBtn, `Klasifikasi Risiko: ${targetKlasifikasi}`, `button:has-text("${targetKlasifikasi}")`);
       console.log(`      🏷️ Klasifikasi Risiko: ${targetKlasifikasi}`);
     }
   }
@@ -613,7 +652,7 @@ export async function fillDatasetRegistrationFromExcelPayload(
   if (await jsonBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
     const jsonClass = (await jsonBtn.getAttribute('class')) || '';
     if (!jsonClass.includes('emerald') && !jsonClass.includes('primary')) {
-      await jsonBtn.click({ force: true });
+      await clickField(jsonBtn, 'Format Data: JSON', '#button-dataset-step1-format-json');
       console.log('      📁 Format Data: JSON diaktifkan');
     } else {
       console.log('      📁 Format Data: JSON (sudah aktif)');
@@ -622,7 +661,7 @@ export async function fillDatasetRegistrationFromExcelPayload(
     for (const fmt of step1.formatData || ['JSON']) {
       const fmtBtn = page.locator(`button:has-text("${fmt}")`).first();
       if (await fmtBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await fmtBtn.click({ force: true }).catch(() => {});
+        await clickField(fmtBtn, `Format Data: ${fmt}`, `button:has-text("${fmt}")`).catch(() => {});
       }
     }
   }
@@ -630,45 +669,39 @@ export async function fillDatasetRegistrationFromExcelPayload(
   // Isi Dropdown Selects di Step 1
   const temaSelect = page.locator('#select-dataset-step1-tema').first();
   if (await temaSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await temaSelect.selectOption({ label: step1.tema || 'Pendidikan dan Tenaga Kerja' }).catch(async () => {
-      await temaSelect.selectOption({ index: 4 }).catch(() => {});
+    await selectField(temaSelect, { label: step1.tema || 'Pendidikan dan Tenaga Kerja' }, 'Tema Dataset', '#select-dataset-step1-tema').catch(async () => {
+      await selectField(temaSelect, { index: 4 }, 'Tema Dataset', '#select-dataset-step1-tema').catch(() => {});
     });
-    await temaSelect.dispatchEvent('change').catch(() => {});
   }
 
   const jenisSelect = page.locator('#select-dataset-step1-jenis-data').first();
   if (await jenisSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await jenisSelect.selectOption({ label: 'Data Induk' }).catch(async () => {
-      await jenisSelect.selectOption({ index: 4 }).catch(() => {});
+    await selectField(jenisSelect, { label: 'Data Induk' }, 'Jenis Data', '#select-dataset-step1-jenis-data').catch(async () => {
+      await selectField(jenisSelect, { index: 4 }, 'Jenis Data', '#select-dataset-step1-jenis-data').catch(() => {});
     });
-    await jenisSelect.dispatchEvent('change').catch(() => {});
   }
 
   const frekuensiSelect = page.locator('#select-dataset-step1-frekuensi').first();
   if (await frekuensiSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await frekuensiSelect.selectOption({ label: step1.frekuensi || 'Tahunan' }).catch(async () => {
-      await frekuensiSelect.selectOption({ label: 'Tahunan' }).catch(() => {});
+    await selectField(frekuensiSelect, { label: step1.frekuensi || 'Tahunan' }, 'Frekuensi Pemutakhiran', '#select-dataset-step1-frekuensi').catch(async () => {
+      await selectField(frekuensiSelect, { label: 'Tahunan' }, 'Frekuensi Pemutakhiran', '#select-dataset-step1-frekuensi').catch(() => {});
     });
-    await frekuensiSelect.dispatchEvent('change').catch(() => {});
   }
 
   const impactVal = targetKlasifikasi === 'Tertutup' ? 'tinggi' : 'sedang';
   const dampakKerahasiaan = page.locator('#select-dataset-step1-dampak-kerahasiaan').first();
   if (await dampakKerahasiaan.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await dampakKerahasiaan.selectOption({ value: impactVal }).catch(() => {});
-    await dampakKerahasiaan.dispatchEvent('change').catch(() => {});
+    await selectField(dampakKerahasiaan, { value: impactVal }, 'Dampak Kerahasiaan', '#select-dataset-step1-dampak-kerahasiaan').catch(() => {});
   }
 
   const dampakIntegritas = page.locator('#select-dataset-step1-dampak-integritas').first();
   if (await dampakIntegritas.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await dampakIntegritas.selectOption({ value: 'tinggi' }).catch(() => {});
-    await dampakIntegritas.dispatchEvent('change').catch(() => {});
+    await selectField(dampakIntegritas, { value: 'tinggi' }, 'Dampak Integritas', '#select-dataset-step1-dampak-integritas').catch(() => {});
   }
 
   const dampakKetersediaan = page.locator('#select-dataset-step1-dampak-ketersediaan').first();
   if (await dampakKetersediaan.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await dampakKetersediaan.selectOption({ value: impactVal }).catch(() => {});
-    await dampakKetersediaan.dispatchEvent('change').catch(() => {});
+    await selectField(dampakKetersediaan, { value: impactVal }, 'Dampak Ketersediaan', '#select-dataset-step1-dampak-ketersediaan').catch(() => {});
   }
 
   await page.waitForTimeout(500);
@@ -679,8 +712,8 @@ export async function fillDatasetRegistrationFromExcelPayload(
   const nextBtn1 = page
     .locator('#button-dataset-next-step, button:has-text("Lanjut Langkah 2"), button:has-text("Lanjut")')
     .first();
-  await nextBtn1.waitFor({ state: 'visible', timeout: 5000 });
-  await nextBtn1.click({ force: true });
+  await nextBtn1.waitFor({ state: 'visible', timeout: 10000 });
+  await clickField(nextBtn1, 'Lanjut Langkah 2', '#button-dataset-next-step');
   await page.waitForTimeout(2000);
   console.log(`   ✅ [Step 1 - RegDataset] Dataset "${step1.nama}" berhasil disimpan.`);
 
@@ -695,24 +728,24 @@ export async function fillDatasetRegistrationFromExcelPayload(
       .locator('#button-dataset-step2-tambah-entitas, button:has-text("Tambah Entitas")')
       .first();
     await addEntitasBtn.waitFor({ state: 'visible', timeout: 10000 });
-    await addEntitasBtn.click({ force: true });
+    await clickField(addEntitasBtn, 'Tambah Entitas', '#button-dataset-step2-tambah-entitas');
     await page.waitForTimeout(1000);
 
     const entDialog = page.locator('[role="dialog"]').first();
-    await entDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await entDialog.waitFor({ state: 'visible', timeout: 10000 });
 
     const entNameInput = entDialog.locator('#input-dataset-step2-nama-entitas, input').first();
-    await entNameInput.fill(ent.namaEntitas);
+    await fillField(entNameInput, ent.namaEntitas, 'Nama Entitas', '#input-dataset-step2-nama-entitas');
 
     const entDefInput = entDialog.locator('#input-dataset-step2-definisi-entitas, textarea').first();
-    await entDefInput.fill((ent.definisi || ent.namaEntitas).slice(0, 255));
+    await fillField(entDefInput, (ent.definisi || ent.namaEntitas).slice(0, 255), 'Definisi Entitas', '#input-dataset-step2-definisi-entitas');
 
     if (validate) {
       await assertNoValidationErrors(page, `Modal Tambah Entitas Step 2 [${ent.idData || ent.namaEntitas}]`);
     }
 
     const saveEntBtn = entDialog.locator('button:has-text("Tambah"), button:has-text("Simpan")').first();
-    await saveEntBtn.click({ force: true });
+    await clickField(saveEntBtn, 'Simpan Entitas', '#button-dataset-step2-simpan-entitas');
     await page.waitForTimeout(1500);
     console.log(`   ✅ [Step 2 - RegEntitasData] Entitas "${ent.namaEntitas}" (${ent.idData || ''}) berhasil ditambahkan.`);
   }
@@ -724,8 +757,8 @@ export async function fillDatasetRegistrationFromExcelPayload(
   const nextBtn2 = page
     .locator('#button-dataset-next-step, button:has-text("Lanjut Langkah 3"), button:has-text("Lanjut")')
     .first();
-  await nextBtn2.waitFor({ state: 'visible', timeout: 5000 });
-  await nextBtn2.click({ force: true });
+  await nextBtn2.waitFor({ state: 'visible', timeout: 10000 });
+  await clickField(nextBtn2, 'Lanjut Langkah 3', '#button-dataset-next-step');
   await page.waitForTimeout(2000);
 
   // ==========================================================================
@@ -749,30 +782,30 @@ export async function fillDatasetRegistrationFromExcelPayload(
     const addElemBtn = page
       .locator('#button-dataset-step3-tambah-elemen, button:has-text("Tambah Elemen")')
       .first();
-    await addElemBtn.waitFor({ state: 'visible', timeout: 8000 });
-    await addElemBtn.click({ force: true });
+    await addElemBtn.waitFor({ state: 'visible', timeout: 10000 });
+    await clickField(addElemBtn, 'Tambah Elemen', '#button-dataset-step3-tambah-elemen');
     await page.waitForTimeout(800);
 
     const elemDialog = page.locator('[role="dialog"]').first();
-    await elemDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await elemDialog.waitFor({ state: 'visible', timeout: 10000 });
 
     const namaElemInput = elemDialog.locator('#input-dataset-step3-modal-nama-elemen').first();
     if (await namaElemInput.isVisible({ timeout: 1500 }).catch(() => false)) {
-      await namaElemInput.fill(elem.namaElemen);
-      await elemDialog.locator('#input-dataset-step3-modal-alias').fill(elem.alias || elem.namaElemen);
-      await elemDialog.locator('#textarea-dataset-step3-modal-definisi').fill((elem.definisi || elem.namaElemen).slice(0, 255));
-      await elemDialog.locator('#input-dataset-step3-modal-satuan').fill(elem.satuan || '-');
-      await elemDialog.locator('#input-dataset-step3-modal-format-panjang').fill(elem.formatPanjang || '50');
+      await fillField(namaElemInput, elem.namaElemen, 'Nama Elemen', '#input-dataset-step3-modal-nama-elemen');
+      await fillField(elemDialog.locator('#input-dataset-step3-modal-alias'), elem.alias || elem.namaElemen, 'Alias Elemen', '#input-dataset-step3-modal-alias');
+      await fillField(elemDialog.locator('#textarea-dataset-step3-modal-definisi'), (elem.definisi || elem.namaElemen).slice(0, 255), 'Definisi Elemen', '#textarea-dataset-step3-modal-definisi');
+      await fillField(elemDialog.locator('#input-dataset-step3-modal-satuan'), elem.satuan || '-', 'Satuan', '#input-dataset-step3-modal-satuan');
+      await fillField(elemDialog.locator('#input-dataset-step3-modal-format-panjang'), elem.formatPanjang || '50', 'Format Panjang', '#input-dataset-step3-modal-format-panjang');
     } else {
       const inputs = elemDialog.locator('input:not([type="checkbox"]):not([type="radio"])');
       const inCount = await inputs.count();
-      if (inCount >= 1) await inputs.nth(0).fill(elem.namaElemen);
-      if (inCount >= 2) await inputs.nth(1).fill(elem.alias || elem.namaElemen);
-      if (inCount >= 3) await inputs.nth(2).fill(elem.satuan || '-');
-      if (inCount >= 4) await inputs.nth(3).fill(elem.formatPanjang || '50');
+      if (inCount >= 1) await fillField(inputs.nth(0), elem.namaElemen, 'Nama Elemen', 'input[0]');
+      if (inCount >= 2) await fillField(inputs.nth(1), elem.alias || elem.namaElemen, 'Alias Elemen', 'input[1]');
+      if (inCount >= 3) await fillField(inputs.nth(2), elem.satuan || '-', 'Satuan', 'input[2]');
+      if (inCount >= 4) await fillField(inputs.nth(3), elem.formatPanjang || '50', 'Format Panjang', 'input[3]');
       const elDesc = elemDialog.locator('textarea').first();
       if (await elDesc.isVisible()) {
-        await elDesc.fill((elem.definisi || elem.namaElemen).slice(0, 255));
+        await fillField(elDesc, (elem.definisi || elem.namaElemen).slice(0, 255), 'Definisi Elemen', 'textarea');
       }
     }
 
@@ -780,11 +813,11 @@ export async function fillDatasetRegistrationFromExcelPayload(
     if (elem.sifatKewajiban === 'Optional') {
       const kewajibanTrigger = elemDialog.locator('#select-dataset-step3-modal-sifat-kewajiban').first();
       if (await kewajibanTrigger.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await kewajibanTrigger.click();
+        await clickField(kewajibanTrigger, 'Sifat Kewajiban', '#select-dataset-step3-modal-sifat-kewajiban');
         await page.waitForTimeout(300);
         const opt = page.locator('[role="option"]:has-text("Optional")').first();
         if (await opt.isVisible({ timeout: 1500 }).catch(() => false)) {
-          await opt.click();
+          await clickField(opt, 'Opsi Optional', '[role="option"]:has-text("Optional")');
         }
       }
     }
@@ -796,7 +829,7 @@ export async function fillDatasetRegistrationFromExcelPayload(
     const saveElemBtn = elemDialog
       .locator('#button-dataset-step3-modal-simpan, button:has-text("Tambah Kamus Data"), button:has-text("Tambah"), button:has-text("Simpan")')
       .first();
-    await saveElemBtn.click({ force: true });
+    await clickField(saveElemBtn, 'Simpan Elemen Kamus Data', '#button-dataset-step3-modal-simpan');
     await page.waitForTimeout(1000);
   }
 

@@ -355,7 +355,11 @@ export async function safeNavigate(
       });
 
       if (logger && stepIndex !== undefined) {
-        logger.markSuccess(stepIndex, `Halaman berhasil dimuat (${waitUntil}${attempt > 1 ? `, attempt ${attempt}` : ''}) ➔ Lanjut`);
+        await logger.markSuccessWithCapture(
+          page,
+          stepIndex,
+          `Halaman berhasil dimuat (${waitUntil}${attempt > 1 ? `, attempt ${attempt}` : ''}) ➔ Lanjut`
+        );
       }
       return true;
     } catch (err: any) {
@@ -379,7 +383,8 @@ export async function safeNavigate(
         timeout: 20000
       });
       if (logger && stepIndex !== undefined) {
-        logger.markSuccess(
+        await logger.markSuccessWithCapture(
+          page,
           stepIndex,
           `Halaman dimuat via fallback (domcontentloaded) ➔ Lanjut`
         );

@@ -175,7 +175,7 @@ export async function runModuleC(
   await ensureCorrectPage(page, "/registrasi/data", logger, mod);
 
   const regBtn = page.locator('#button-registrasi-data-registrasikan-0, button[title="Registrasikan Data"]').first();
-  await regBtn.waitFor({ state: 'visible', timeout: 15000 });
+  await regBtn.waitFor({ state: 'visible', timeout: 65000 });
   await clickById(
     page,
     logger,

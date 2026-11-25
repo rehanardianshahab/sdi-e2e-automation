@@ -1,6 +1,7 @@
 import { Page } from 'playwright';
 import { StepLogger, ModuleCode } from '../utils/step-logger.js';
 import { safeNavigate, safeDismissUnexpectedPopups } from '../utils/page-error-guard.js';
+import { fillLocatorWithLog, clickLocatorWithLog } from '../utils/id-helper.js';
 
 const BASE_URL = (process.env.BASE_URL || 'https://fe-staging.data.go.id').replace(/\/$/, '');
 
@@ -112,7 +113,8 @@ export async function performLogin(
       '#session-check',
       `Pengecekan Status Sesi${roleLabel}: Sudah Login`
     );
-    logger.markSuccess(
+    await logger.markSuccessWithCapture(
+      page,
       checkStep,
       `Sesi login aktif terdeteksi (${initialCheck.reason}) ➔ Lanjutkan automasi`
     );
@@ -136,19 +138,20 @@ export async function performLogin(
   // Cek apakah halaman login otomatis me-redirect karena ada sesi tersimpan
   const redirectCheck = await checkIsLoggedIn(page);
   if (redirectCheck.isLoggedIn) {
-    logger.markSuccess(stepIdx, `Sesi aktif terdeteksi setelah navigasi ➔ Lanjutkan automasi`);
+    await logger.markSuccessWithCapture(page, stepIdx, `Sesi aktif terdeteksi setelah navigasi ➔ Lanjutkan automasi`);
     return;
   }
 
   // 3. ISI EMAIL / USERNAME & PASSWORD
-  await page.waitForSelector('#email', { state: 'visible', timeout: 15000 });
-  await page.fill('#email', credentials.username);
-  await page.waitForSelector('input[type="password"]', { state: 'visible', timeout: 15000 });
-  await page.fill('input[type="password"]', credentials.password);
+  const emailLoc = page.locator('#email').first();
+  await fillLocatorWithLog(page, logger, moduleCode, emailLoc, credentials.username, 'Email / Username', '#email');
+  const passwordLoc = page.locator('input[type="password"]').first();
+  await fillLocatorWithLog(page, logger, moduleCode, passwordLoc, credentials.password, 'Kata Sandi', 'input[type="password"]');
   await page.waitForTimeout(500);
 
   // 4. SUBMIT FORM LOGIN
-  await page.click('button[type="submit"]:has-text("Login")');
+  const loginBtnLoc = page.locator('button[type="submit"]:has-text("Login")').first();
+  await clickLocatorWithLog(page, logger, moduleCode, loginBtnLoc, 'Login', undefined, 'button[type="submit"]');
   await page.waitForTimeout(2000);
 
   // 5. SCROLL TERMS & KETENTUAN JIKA MUNCUL LALU KLIK CONTINUE
@@ -202,7 +205,7 @@ export async function performLogin(
     );
   }
 
-  logger.markSuccess(stepIdx, `Berhasil Login sebagai ${credentials.username} ➔ Lanjutkan automasi`);
+  await logger.markSuccessWithCapture(page, stepIdx, `Berhasil Login sebagai ${credentials.username} ➔ Lanjutkan automasi`);
 }
 
 /**

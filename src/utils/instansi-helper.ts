@@ -115,9 +115,14 @@ export async function selectStrictInstansi(
     )
   ) {
     if (logger) {
-      logger.markSuccess(
-        logger.logProgress(mod, 'SELECT_OPTION', '#button-kebutuhan-form-instansi-trigger', `Instansi Target: ${currentText}`),
-        `Instansi ${currentText} sudah sesuai kriteria`
+      await logger.markSuccessWithCapture(
+        page,
+        logger.logProgress(mod, 'SELECT_OPTION', '#button-kebutuhan-form-instansi-trigger', `Instansi Target: ${currentText}`, {
+          fieldLabel: 'Instansi Target',
+          inputValue: currentText
+        }),
+        `Instansi ${currentText} sudah sesuai kriteria`,
+        trigger
       );
     }
     return true;
@@ -255,14 +260,17 @@ export async function selectStrictInstansi(
   }
 
   if (logger) {
-    logger.markSuccess(
+    await logger.markSuccessWithCapture(
+      page,
       logger.logProgress(
         mod,
-        'CLICK_BUTTON',
-        '#button-kebutuhan-form-instansi-item-target',
-        `Pilih Instansi Target: ${selectedOptionText || verifiedText}`
+        'SELECT_OPTION',
+        '#button-kebutuhan-form-instansi-trigger',
+        `Pilih Instansi Target: ${selectedOptionText || verifiedText}`,
+        { fieldLabel: 'Instansi Target', inputValue: verifiedText }
       ),
-      `Instansi Target terpilih: ${verifiedText}`
+      `Instansi Target terpilih: ${verifiedText}`,
+      trigger
     );
   }
 

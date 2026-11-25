@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { Page } from 'playwright';
+import { Locator, Page } from 'playwright';
+import { exportReportToWord } from './word-report-exporter.js';
 
 export type ModuleCode = 'AUTH' | 'A' | 'B' | 'C' | 'D' | 'E';
 
@@ -18,6 +19,8 @@ export interface StepLogEntry {
     | 'UPLOAD_FILE'
     | 'VERIFY';
   selectorId: string;
+  fieldLabel?: string;
+  inputValue?: string;
   progressText: string;
   resultText: string;
   durationMs: number;
@@ -42,11 +45,105 @@ export class StepLogger {
   private startTime: Date;
   private selectedSequence: ModuleCode[];
   private dataSource: string;
+  private runId: string;
+  private screenshotsDir: string;
+  private activePage?: Page;
 
   constructor(selectedSequence: ModuleCode[], dataSource: string) {
     this.startTime = new Date();
     this.selectedSequence = selectedSequence;
     this.dataSource = dataSource;
+    const { date, time } = this.getFormattedDateTime();
+    const safeTime = time.slice(0, 8).replace(/:/g, '-');
+    this.runId = `${date}_${safeTime}`;
+    this.screenshotsDir = path.join(process.cwd(), 'reports', 'screenshots', this.runId);
+  }
+
+  setPage(page: Page) {
+    this.activePage = page;
+  }
+
+  getPage(): Page | undefined {
+    return this.activePage;
+  }
+
+  getScreenshotsDir(): string {
+    return this.screenshotsDir;
+  }
+
+  getLogs(): StepLogEntry[] {
+    return this.logs;
+  }
+
+  getModuleSummary() {
+    return this.moduleSummary;
+  }
+
+  private async extractDomLabel(loc: Locator): Promise<string | undefined> {
+    try {
+      const label = await loc.evaluate((el) => {
+        const clean = (s?: string | null) =>
+          (s || '')
+            .replace(/\s*\*\s*$/, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const htmlEl = el as HTMLElement;
+        const tag = htmlEl.tagName.toLowerCase();
+
+        // 1. <label for="id">
+        if (htmlEl.id) {
+          const forLabel = document.querySelector(`label[for="${CSS.escape(htmlEl.id)}"]`);
+          const txt = clean(forLabel?.textContent);
+          if (txt) return txt;
+        }
+
+        // 2. <label> pembungkus langsung
+        const closestLabel = htmlEl.closest('label');
+        if (closestLabel) {
+          const txt = clean(closestLabel.textContent);
+          if (txt) return txt;
+        }
+
+        // 3. aria-labelledby / aria-label
+        const labelledBy = htmlEl.getAttribute('aria-labelledby');
+        if (labelledBy) {
+          const ref = document.getElementById(labelledBy);
+          const txt = clean(ref?.textContent);
+          if (txt) return txt;
+        }
+        const ariaLabel = clean(htmlEl.getAttribute('aria-label'));
+        if (ariaLabel) return ariaLabel;
+
+        // 4. Untuk button / link, pakai teks tombol atau title
+        if (tag === 'button' || tag === 'a' || htmlEl.getAttribute('role') === 'button') {
+          const btnText = clean(htmlEl.innerText || htmlEl.textContent || htmlEl.getAttribute('title'));
+          if (btnText) return btnText;
+        }
+
+        // 5. Cari label di parent wrapper (pola Tailwind/Shadcn/React)
+        let parent: HTMLElement | null = htmlEl.parentElement;
+        for (let depth = 0; depth < 3 && parent; depth++) {
+          const labelEl = parent.querySelector('label, [class*="label"], legend');
+          if (labelEl && !labelEl.contains(htmlEl)) {
+            const txt = clean(labelEl.textContent);
+            if (txt && txt.length <= 120) return txt;
+          }
+          parent = parent.parentElement;
+        }
+
+        // 6. Fallback placeholder / title / name
+        return (
+          clean(htmlEl.getAttribute('placeholder')) ||
+          clean(htmlEl.getAttribute('title')) ||
+          clean(htmlEl.getAttribute('name')) ||
+          undefined
+        );
+      });
+      return label || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private getFormattedDateTime() {
@@ -113,7 +210,8 @@ export class StepLogger {
     moduleCode: ModuleCode,
     actionType: StepLogEntry['actionType'],
     selectorId: string,
-    progressText: string
+    progressText: string,
+    meta?: { fieldLabel?: string; inputValue?: string }
   ): number {
     const { date, time, iso } = this.getFormattedDateTime();
     const stepNo = this.logs.length + 1;
@@ -125,6 +223,8 @@ export class StepLogger {
       timestampIso: iso,
       actionType,
       selectorId,
+      fieldLabel: meta?.fieldLabel,
+      inputValue: meta?.inputValue,
       progressText,
       resultText: '-',
       durationMs: Date.now(),
@@ -154,15 +254,95 @@ export class StepLogger {
     );
   }
 
+  /**
+   * Mengambil screen capture viewport untuk langkah tertentu, dengan highlight
+   * kotak merah di sekitar elemen target (ala Windows Steps Recorder).
+   */
+  async captureStep(
+    page: Page | undefined,
+    stepIndex: number,
+    target?: string | Locator
+  ): Promise<string | undefined> {
+    const entry = this.logs[stepIndex];
+    const targetPage = page || this.activePage;
+    if (!entry || !targetPage || targetPage.isClosed()) return undefined;
+
+    fs.mkdirSync(this.screenshotsDir, { recursive: true });
+    const fileName = `step-${String(entry.stepNo).padStart(3, '0')}-${entry.moduleCode}.png`;
+    const screenshotPath = path.join(this.screenshotsDir, fileName);
+
+    let highlightedLocator: Locator | undefined;
+    try {
+      if (target) {
+        const loc = typeof target === 'string' ? targetPage.locator(target).first() : target;
+        const isVisible = await loc.isVisible({ timeout: 400 }).catch(() => false);
+        if (isVisible) {
+          const detectedLabel = await this.extractDomLabel(loc);
+          if (detectedLabel && detectedLabel.length <= 100) {
+            if (!entry.fieldLabel || entry.actionType === 'FILL_INPUT' || entry.actionType === 'SELECT_OPTION') {
+              entry.fieldLabel = detectedLabel;
+            }
+          }
+          highlightedLocator = loc;
+          await loc
+            .evaluate((el) => {
+              const htmlEl = el as HTMLElement;
+              htmlEl.dataset.sdiPrevOutline = htmlEl.style.outline || '';
+              htmlEl.dataset.sdiPrevOutlineOffset = htmlEl.style.outlineOffset || '';
+              htmlEl.dataset.sdiPrevBoxShadow = htmlEl.style.boxShadow || '';
+              htmlEl.style.outline = '3px solid #EF4444';
+              htmlEl.style.outlineOffset = '2px';
+              htmlEl.style.boxShadow = '0 0 0 4px rgba(239, 68, 68, 0.28)';
+            })
+            .catch(() => {
+              highlightedLocator = undefined;
+            });
+        }
+      }
+
+      await targetPage.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+      if (fs.existsSync(screenshotPath)) {
+        entry.screenshotPath = screenshotPath;
+        return screenshotPath;
+      }
+    } finally {
+      if (highlightedLocator) {
+        await highlightedLocator
+          .evaluate((el) => {
+            const htmlEl = el as HTMLElement;
+            htmlEl.style.outline = htmlEl.dataset.sdiPrevOutline ?? '';
+            htmlEl.style.outlineOffset = htmlEl.dataset.sdiPrevOutlineOffset ?? '';
+            htmlEl.style.boxShadow = htmlEl.dataset.sdiPrevBoxShadow ?? '';
+            delete htmlEl.dataset.sdiPrevOutline;
+            delete htmlEl.dataset.sdiPrevOutlineOffset;
+            delete htmlEl.dataset.sdiPrevBoxShadow;
+          })
+          .catch(() => {});
+      }
+    }
+    return undefined;
+  }
+
+  async markSuccessWithCapture(
+    page: Page | undefined,
+    index: number,
+    resultText: string,
+    target?: string | Locator
+  ) {
+    this.markSuccess(index, resultText);
+    await this.captureStep(page, index, target);
+  }
+
   async failStep(page: Page, moduleCode: ModuleCode, selectorId: string, errorMessage: string) {
     const { date, time, iso } = this.getFormattedDateTime();
-    const screenshotName = `error-${moduleCode}-${Date.now()}.png`;
-    const screenshotPath = path.join(process.cwd(), 'reports', screenshotName);
-    fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
-    await page.screenshot({ path: screenshotPath, fullPage: true }).catch(() => {});
+    const stepNo = this.logs.length + 1;
+    const screenshotName = `step-${String(stepNo).padStart(3, '0')}-${moduleCode}-ERROR.png`;
+    const screenshotPath = path.join(this.screenshotsDir, screenshotName);
+    fs.mkdirSync(this.screenshotsDir, { recursive: true });
+    await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
 
     this.logs.push({
-      stepNo: this.logs.length + 1,
+      stepNo,
       moduleCode,
       date,
       time,
@@ -173,7 +353,7 @@ export class StepLogger {
       resultText: errorMessage,
       durationMs: 0,
       status: 'FAILED',
-      screenshotPath
+      screenshotPath: fs.existsSync(screenshotPath) ? screenshotPath : undefined
     });
 
     const shortTime = time.slice(0, 12).padEnd(12);
@@ -213,32 +393,27 @@ export class StepLogger {
     return this.logs.some((l) => l.status === 'FAILED');
   }
 
-  saveReports() {
+  async saveReports(): Promise<{ markdownPath: string; jsonPath: string; docxPath: string }> {
     const reportsDir = path.join(process.cwd(), 'reports');
     fs.mkdirSync(reportsDir, { recursive: true });
 
     const { date, time } = this.getFormattedDateTime();
-    const safeTime = time.slice(0, 8).replace(/:/g, '-');
-    const baseFileName = `REPORT_E2E_${date}_${safeTime}`;
+    const baseFileName = `REPORT_E2E_${this.runId}`;
     const markdownPath = path.join(reportsDir, `${baseFileName}.md`);
     const jsonPath = path.join(reportsDir, `${baseFileName}.json`);
+    const docxPath = path.join(reportsDir, `${baseFileName}.docx`);
 
-    fs.writeFileSync(
-      jsonPath,
-      JSON.stringify(
-        {
-          executionDate: date,
-          executionTime: time,
-          selectedSequence: this.selectedSequence,
-          dataSource: this.dataSource,
-          moduleSummary: this.moduleSummary,
-          steps: this.logs
-        },
-        null,
-        2
-      ),
-      'utf-8'
-    );
+    const reportData = {
+      runId: this.runId,
+      executionDate: date,
+      executionTime: time,
+      selectedSequence: this.selectedSequence,
+      dataSource: this.dataSource,
+      moduleSummary: this.moduleSummary,
+      steps: this.logs
+    };
+
+    fs.writeFileSync(jsonPath, JSON.stringify(reportData, null, 2), 'utf-8');
 
     const mdLines: string[] = [
       `# Laporan Eksekusi Automasi E2E Portal SDI`,
@@ -259,14 +434,17 @@ export class StepLogger {
       `## 2. Log Step-by-Step Pengisian Form (Berdasarkan Selector ID)`,
       `| No | Tanggal & Jam | Modul | Selector ID | Progres Aksi & Hasil Transisi | Durasi | Status |`,
       `| :-: | :--- | :-: | :--- | :--- | :-: | :-: |`,
-      ...this.logs.map(
-        (l) =>
-          `| ${l.stepNo} | \`${l.date} ${l.time}\` | **${l.moduleCode}** | \`${l.selectorId}\` | ${l.progressText}<br/>**Hasil:** ${l.resultText} | ${l.durationMs} ms | **${l.status}** |`
-      )
+      ...this.logs.map((l) => {
+        const imgNote = l.screenshotPath
+          ? `<br/>📸 \`${path.relative(process.cwd(), l.screenshotPath)}\``
+          : '';
+        return `| ${l.stepNo} | \`${l.date} ${l.time}\` | **${l.moduleCode}** | \`${l.selectorId}\` | ${l.progressText}<br/>**Hasil:** ${l.resultText}${imgNote} | ${l.durationMs} ms | **${l.status}** |`;
+      })
     ];
 
     fs.writeFileSync(markdownPath, mdLines.join('\n'), 'utf-8');
-    return { markdownPath, jsonPath };
+    await exportReportToWord(reportData, docxPath);
+    return { markdownPath, jsonPath, docxPath };
   }
 }
 

@@ -20,6 +20,7 @@
     "report": "playwright show-report",
     "report:open": "start reports/dashboard.html",
     "report:web": "tsx src/utils/generate-web-report.ts && start reports/dashboard.html",
+    "report:word": "tsx src/utils/word-report-exporter.ts",
     "detect:errors": "tsx src/utils/ai-error-detector.ts",
     "qa:flow": "tsx scripts/qa-flow-comparator.ts",
     "qa:doc": "tsx -e \"import('./scripts/qa-flow-comparator.js').then(m => { import('fs').then(fs => { fs.writeFileSync('QA-FLOW-SPECIFICATION.md', m.generateQAMarkdownDoc()); m.generateQAComparisonHTML(); console.log('Dokumen QA berhasil dibuat.'); }); })\""
@@ -27,6 +28,7 @@
   "dependencies": {
     "@google/genai": "^3.3.0",
     "@inquirer/prompts": "^7.1.0",
+    "docx": "^9.16.0",
     "dotenv": "^16.4.7",
     "playwright": "^1.49.0",
     "zod": "^3.23.8"

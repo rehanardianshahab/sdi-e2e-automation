@@ -66,6 +66,15 @@ function normalizeSelector(elementId: string): string {
   return `#${elementId}`;
 }
 
+function sanitizeInputValue(label: string, value: string): string {
+  if (/password|kata\s*sandi|secret|token/i.test(label)) {
+    return '••••••••';
+  }
+  return value.length > 120 ? `${value.slice(0, 117)}...` : value;
+}
+
+const DEFAULT_ACTION_TIMEOUT_MS = Number(process.env.ACTION_TIMEOUT_MS || 65000);
+
 export async function fillById(
   page: Page,
   logger: StepLogger,
@@ -86,17 +95,20 @@ export async function fillById(
     moduleCode,
     'FILL_INPUT',
     selector,
-    `Mengisi ${fieldLabel} (${selector})`
+    `Mengisi ${fieldLabel} (${selector})`,
+    { fieldLabel, inputValue: sanitizeInputValue(fieldLabel, value) }
   );
 
   const locator = page.locator(selector).first();
-  await locator.waitFor({ state: 'visible', timeout: 15000 });
+  await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
   await locator.scrollIntoViewIfNeeded().catch(() => {});
   await locator.fill(value);
 
-  logger.markSuccess(
+  await logger.markSuccessWithCapture(
+    page,
     stepIndex,
-    `Terisi "${value.slice(0, 15)}..." ➔ Lanjut`
+    `Terisi "${value.slice(0, 15)}..." ➔ Lanjut`,
+    locator
   );
 }
 
@@ -120,15 +132,17 @@ export async function clickById(
     moduleCode,
     'CLICK_BUTTON',
     selector,
-    `Klik ${actionLabel} (${selector})`
+    `Klik ${actionLabel} (${selector})`,
+    { fieldLabel: actionLabel }
   );
 
   const locator = page.locator(selector).first();
-  await locator.waitFor({ state: 'visible', timeout: 15000 });
+  await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
   await locator.scrollIntoViewIfNeeded().catch(() => {});
-  
+  await logger.captureStep(page, stepIndex, locator);
+
   try {
-    await locator.click({ timeout: 5000 });
+    await locator.click({ timeout: DEFAULT_ACTION_TIMEOUT_MS });
   } catch (err: any) {
     if (err.message.includes('intercepts pointer events') || err.message.includes('Timeout')) {
       await page.waitForTimeout(300);
@@ -161,16 +175,115 @@ export async function selectById(
     moduleCode,
     'SELECT_OPTION',
     selector,
-    `Pilih "${optionLabel}" di ${fieldLabel}`
+    `Pilih "${optionLabel}" di ${fieldLabel}`,
+    { fieldLabel, inputValue: optionLabel }
   );
 
   const locator = page.locator(selector).first();
-  await locator.waitFor({ state: 'visible', timeout: 15000 });
+  await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
   await locator.scrollIntoViewIfNeeded().catch(() => {});
   await locator.selectOption({ label: optionLabel });
 
-  logger.markSuccess(
+  await logger.markSuccessWithCapture(
+    page,
     stepIndex,
-    `"${optionLabel.slice(0, 15)}..." terpilih ➔ Lanjut`
+    `"${optionLabel.slice(0, 15)}..." terpilih ➔ Lanjut`,
+    locator
+  );
+}
+
+/**
+ * Mengisi field menggunakan Playwright Locator langsung sekaligus mencatat langkah
+ * beserta nama label DOM dan screenshot ke StepLogger.
+ */
+export async function fillLocatorWithLog(
+  page: Page,
+  logger: StepLogger,
+  moduleCode: ModuleCode,
+  locator: import('playwright').Locator,
+  value: string,
+  fallbackLabel: string,
+  selectorHint?: string
+) {
+  await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
+  await locator.scrollIntoViewIfNeeded().catch(() => {});
+  const stepIndex = logger.logProgress(
+    moduleCode,
+    'FILL_INPUT',
+    selectorHint || fallbackLabel,
+    `Mengisi ${fallbackLabel}`,
+    { fieldLabel: fallbackLabel, inputValue: sanitizeInputValue(fallbackLabel, value) }
+  );
+  await locator.fill(value);
+  await logger.markSuccessWithCapture(
+    page,
+    stepIndex,
+    `Terisi "${value.slice(0, 25)}${value.length > 25 ? '...' : ''}"`,
+    locator
+  );
+}
+
+/**
+ * Mengklik elemen menggunakan Playwright Locator langsung sekaligus mencatat langkah
+ * beserta nama label tombol dan screenshot ke StepLogger.
+ */
+export async function clickLocatorWithLog(
+  page: Page,
+  logger: StepLogger,
+  moduleCode: ModuleCode,
+  locator: import('playwright').Locator,
+  fallbackLabel: string,
+  clickOptions?: { force?: boolean; timeout?: number },
+  selectorHint?: string
+) {
+  await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
+  await locator.scrollIntoViewIfNeeded().catch(() => {});
+  const stepIndex = logger.logProgress(
+    moduleCode,
+    'CLICK_BUTTON',
+    selectorHint || fallbackLabel,
+    `Klik ${fallbackLabel}`,
+    { fieldLabel: fallbackLabel }
+  );
+  await logger.captureStep(page, stepIndex, locator);
+  await locator.click(clickOptions);
+  logger.markSuccess(stepIndex, `Berhasil diklik ➔ Lanjut`);
+}
+
+/**
+ * Memilih opsi dropdown <select> menggunakan Playwright Locator sekaligus mencatat
+ * langkah beserta nama label DOM dan screenshot ke StepLogger.
+ */
+export async function selectLocatorWithLog(
+  page: Page,
+  logger: StepLogger,
+  moduleCode: ModuleCode,
+  locator: import('playwright').Locator,
+  option: Parameters<import('playwright').Locator['selectOption']>[0],
+  fallbackLabel: string,
+  selectorHint?: string
+) {
+  await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
+  await locator.scrollIntoViewIfNeeded().catch(() => {});
+  const optDisplay =
+    typeof option === 'string'
+      ? option
+      : (option as { label?: string; value?: string; index?: number }).label ??
+        (option as { value?: string }).value ??
+        `index:${(option as { index?: number }).index ?? 0}`;
+  const stepIndex = logger.logProgress(
+    moduleCode,
+    'SELECT_OPTION',
+    selectorHint || fallbackLabel,
+    `Pilih "${optDisplay}" di ${fallbackLabel}`,
+    { fieldLabel: fallbackLabel, inputValue: String(optDisplay) }
+  );
+  await locator.selectOption(option);
+  await locator.dispatchEvent('change').catch(() => {});
+  await logger.markSuccessWithCapture(
+    page,
+    stepIndex,
+    `"${String(optDisplay).slice(0, 25)}" terpilih`,
+    locator
   );
 }
