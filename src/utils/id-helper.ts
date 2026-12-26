@@ -419,11 +419,20 @@ export async function selectAdvanceDropdown(
   }
 
   if (pickedText) {
-    await visualPause(page, 0.7);
-  }
-
-  // Pastikan popover tertutup jika gagal memilih
-  if (!pickedText) {
+    await visualPause(page, 0.5);
+    // Untuk AdvanceDropdown mode `multiple` (mis. Tema Dataset), popover tetap terbuka setelah klik opsi.
+    // Tutup popover dengan Escape agar tidak menutupi field di bawahnya.
+    const stillOpen = await page
+      .locator(triggerId ? `#${triggerId}-search, [id^="${triggerId}-option-"]` : '[role="listbox"]')
+      .first()
+      .isVisible({ timeout: 300 })
+      .catch(() => false);
+    if (stillOpen) {
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.waitForTimeout(150);
+    }
+  } else {
+    // Pastikan popover tertutup jika gagal memilih
     await page.keyboard.press('Escape').catch(() => {});
   }
 
@@ -444,6 +453,137 @@ export async function selectAdvanceDropdown(
   }
 
   return pickedText;
+}
+
+/**
+ * Memilih beberapa opsi sekaligus pada komponen <AdvanceDropdown multiple>
+ * (mis. Tema Dataset di Step 1 Registrasi Data): membuka popover sekali,
+ * memilih setiap target secara berurutan, lalu menutup popover dengan Escape.
+ */
+export async function selectAdvanceDropdownMultiple(
+  page: Page,
+  triggerOrSelector: string | Locator,
+  targets: string[],
+  options: Omit<AdvanceDropdownSelectOptions, 'searchText' | 'index'> = {}
+): Promise<string[]> {
+  const timeoutMs = options.timeoutMs ?? 12000;
+  const trigger =
+    typeof triggerOrSelector === 'string'
+      ? page.locator(normalizeSelector(triggerOrSelector)).first()
+      : triggerOrSelector;
+
+  await trigger.waitFor({ state: 'visible', timeout: timeoutMs });
+  await trigger.scrollIntoViewIfNeeded().catch(() => {});
+
+  const isDisabled = await trigger.isDisabled().catch(() => false);
+  if (isDisabled) return [];
+
+  const uniqueTargets = Array.from(
+    new Set(targets.map((t) => t.trim()).filter(Boolean))
+  );
+  if (uniqueTargets.length === 0) return [];
+
+  const triggerId = (await trigger.getAttribute('id').catch(() => '')) || '';
+  const initialText = (await trigger.innerText().catch(() => '')).toLowerCase();
+
+  // Buka popover sekali
+  await moveMouseToLocator(page, trigger, `📋 Pilih Multiple: ${options.fieldLabel || triggerId || 'Dropdown'}`);
+  await trigger.click();
+
+  const searchSelector = triggerId
+    ? `#${triggerId}-search`
+    : '[data-radix-popper-content-wrapper] input[type="text"], [role="dialog"] input[placeholder*="Cari" i]';
+  const searchInput = page.locator(searchSelector).first();
+  const hasSearch = await searchInput
+    .waitFor({ state: 'visible', timeout: 1200 })
+    .then(() => true)
+    .catch(() => false);
+
+  const optionLocator = triggerId
+    ? page.locator(`[id^="${triggerId}-option-"], [role="listbox"] [role="option"]`)
+    : page.locator('[role="listbox"] [role="option"], [role="option"]');
+
+  await optionLocator.first().waitFor({ state: 'visible', timeout: Math.min(timeoutMs, 6000) }).catch(() => {});
+
+  const pickedList: string[] = [];
+
+  for (const target of uniqueTargets) {
+    // Lewati jika sudah terpilih sebelumnya agar tidak ter-toggle off
+    if (initialText.includes(target.toLowerCase())) {
+      pickedList.push(target);
+      continue;
+    }
+
+    if (hasSearch) {
+      await searchInput.fill('');
+      await searchInput.fill(target);
+      await page.waitForTimeout(250);
+    }
+
+    const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exactMatch = optionLocator.filter({ hasText: new RegExp(`^\\s*${escaped}\\s*$`, 'i') }).first();
+    const partialMatch = optionLocator.filter({ hasText: new RegExp(escaped, 'i') }).first();
+
+    let clickedText = '';
+    if (await exactMatch.isVisible({ timeout: 1200 }).catch(() => false)) {
+      clickedText = (await exactMatch.innerText().catch(() => target)).trim();
+      await exactMatch.scrollIntoViewIfNeeded().catch(() => {});
+      await moveMouseToLocator(page, exactMatch, `☑️ Pilih Tema: ${clickedText.slice(0, 35)}`);
+      await exactMatch.click();
+    } else if (await partialMatch.isVisible({ timeout: 1000 }).catch(() => false)) {
+      clickedText = (await partialMatch.innerText().catch(() => target)).trim();
+      await partialMatch.scrollIntoViewIfNeeded().catch(() => {});
+      await moveMouseToLocator(page, partialMatch, `☑️ Pilih Tema: ${clickedText.slice(0, 35)}`);
+      await partialMatch.click();
+    }
+
+    if (clickedText) {
+      pickedList.push(clickedText);
+      await visualPause(page, 0.35);
+    }
+  }
+
+  // Fallback: jika tidak ada satupun yang cocok, pilih 2 opsi pertama dari daftar
+  if (pickedList.length === 0 && (options.fallbackFirst ?? true)) {
+    if (hasSearch) {
+      await searchInput.fill('');
+      await page.waitForTimeout(250);
+    }
+    const totalOpts = await optionLocator.count().catch(() => 0);
+    for (let i = 0; i < Math.min(2, totalOpts); i++) {
+      const opt = optionLocator.nth(i);
+      if (await opt.isVisible({ timeout: 800 }).catch(() => false)) {
+        const txt = (await opt.innerText().catch(() => '')).trim();
+        await moveMouseToLocator(page, opt, `☑️ Pilih: ${txt.slice(0, 35)}`);
+        await opt.click();
+        if (txt) pickedList.push(txt);
+        await visualPause(page, 0.3);
+      }
+    }
+  }
+
+  // Tutup popover setelah semua opsi multiple terpilih
+  await page.keyboard.press('Escape').catch(() => {});
+  await page.waitForTimeout(150);
+
+  if (options.logger && pickedList.length > 0) {
+    const joined = pickedList.join(', ');
+    const stepIdx = options.logger.logProgress(
+      options.moduleCode || 'C',
+      'SELECT_OPTION',
+      typeof triggerOrSelector === 'string' ? triggerOrSelector : `#${triggerId || 'dropdown'}`,
+      `Pilih Multiple (${pickedList.length}) "${joined}" di ${options.fieldLabel || triggerId || 'Dropdown'}`,
+      { fieldLabel: options.fieldLabel || triggerId, inputValue: joined }
+    );
+    await options.logger.markSuccessWithCapture(
+      page,
+      stepIdx,
+      `${pickedList.length} opsi terpilih (${joined.slice(0, 35)})`,
+      trigger
+    );
+  }
+
+  return pickedList;
 }
 
 /**

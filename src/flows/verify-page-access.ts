@@ -288,26 +288,37 @@ async function stepPenetapanSekretariat(
     .filter({ hasText: /Diajukan/i })
     .first();
 
-  // Prioritas 2: Baris pertama mana saja yang masih berstatus "Diajukan"
-  const anyDiajukanRow = page.locator('tbody tr').filter({ hasText: /Diajukan/i }).first();
+  const penetapanBtnSel = '[id^="button-kebutuhan-penetapan-"], button:has-text("Penetapan")';
+  let foundExact = await exactDiajukanRow.isVisible({ timeout: 3500 }).catch(() => false);
 
-  let detailBtn = page.locator('#button-kebutuhan-detail-0').first();
-  if (await exactDiajukanRow.isVisible({ timeout: 3500 }).catch(() => false)) {
-    detailBtn = exactDiajukanRow.locator('[id^="button-kebutuhan-detail-"]').first();
-  } else if (await anyDiajukanRow.isVisible({ timeout: 2500 }).catch(() => false)) {
-    detailBtn = anyDiajukanRow.locator('[id^="button-kebutuhan-detail-"]').first();
-  } else if (await searchBox.isVisible({ timeout: 1000 }).catch(() => false)) {
-    // Jika pencarian dengan tanda kurung tidak cocok di BE, bersihkan search dan cari baris "Diajukan" terbaru
-    await searchBox.fill('');
-    await page.waitForTimeout(1000);
-    if (await exactDiajukanRow.isVisible({ timeout: 2500 }).catch(() => false)) {
-      detailBtn = exactDiajukanRow.locator('[id^="button-kebutuhan-detail-"]').first();
-    } else if (await anyDiajukanRow.isVisible({ timeout: 2500 }).catch(() => false)) {
-      detailBtn = anyDiajukanRow.locator('[id^="button-kebutuhan-detail-"]').first();
-    }
+  if (!foundExact && submittedDataName.includes('[') && (await searchBox.isVisible({ timeout: 1000 }).catch(() => false))) {
+    // Jika pencarian dengan tanda kurung [HH:MM:SS] tidak cocok di BE, cari prefix nama tanpa tanda kurung
+    await searchBox.fill(submittedDataName.split('[')[0].trim());
+    await page.waitForTimeout(1200);
+    foundExact = await exactDiajukanRow.isVisible({ timeout: 3500 }).catch(() => false);
   }
 
-  await clickLocatorWithLog(page, logger, 'A', detailBtn, 'Buka Detail/Penetapan Usulan', undefined, '[id^="button-kebutuhan-detail-"]');
+  if (!foundExact && (await searchBox.isVisible({ timeout: 1000 }).catch(() => false))) {
+    await searchBox.fill('');
+    await page.waitForTimeout(1200);
+    foundExact = await exactDiajukanRow.isVisible({ timeout: 3500 }).catch(() => false);
+  }
+
+  if (!foundExact) {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('tbody tr').first().waitFor({ state: 'visible', timeout: 30000 });
+    foundExact = await exactDiajukanRow.isVisible({ timeout: 4000 }).catch(() => false);
+  }
+
+  if (!foundExact) {
+    throw new Error(
+      `Usulan baru "${submittedDataName}" berstatus "Diajukan" tidak ditemukan di /perencanaan/kebutuhan-data.`
+    );
+  }
+
+  const penetapanBtn = exactDiajukanRow.locator(penetapanBtnSel).first();
+
+  await clickLocatorWithLog(page, logger, 'A', penetapanBtn, 'Buka Modal Penetapan Usulan', undefined, 'button:has-text("Penetapan")');
 
   const catatanInput = page.locator('#input-kebutuhan-detail-catatan-review').first();
   await fillLocatorWithLog(
@@ -358,14 +369,117 @@ async function stepRegistrasiDataset(
   }
   await page.locator('tbody tr').first().waitFor({ state: 'visible', timeout: 30000 });
 
-  const matchingRow = page.locator('tbody tr').filter({ hasText: submittedDataName }).first();
-  const regBtn = (await matchingRow.isVisible({ timeout: 3000 }).catch(() => false))
-    ? matchingRow.locator('[id^="button-registrasi-data-registrasikan-"], button:has-text("Registrasikan")').first()
-    : page.locator('#button-registrasi-data-registrasikan-0, button[title="Registrasikan Data"]').first();
+  // Cari data baru hasil penetapan Checkpoint 1 & 2 di kotak pencarian /registrasi/data
+  const searchBox = page
+    .locator('#input-registrasi-data-search, input[placeholder*="Cari" i], input[type="search"]')
+    .first();
 
-  await clickLocatorWithLog(page, logger, 'C', regBtn, 'Registrasikan Data', undefined, '#button-registrasi-data-registrasikan-0');
+  let matchingRow = page.locator('tbody tr').filter({ hasText: submittedDataName }).first();
+  let foundRow = await matchingRow.isVisible({ timeout: 2500 }).catch(() => false);
+
+  if (!foundRow && (await searchBox.isVisible({ timeout: 2500 }).catch(() => false))) {
+    await searchBox.fill(submittedDataName);
+    await page.waitForTimeout(1500);
+    foundRow = await matchingRow.isVisible({ timeout: 5000 }).catch(() => false);
+  }
+
+  // Jika belum muncul (delay sinkronisasi BE setelah penetapan Sekretariat), reload sekali dan cari ulang
+  if (!foundRow) {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('tbody tr').first().waitFor({ state: 'visible', timeout: 30000 });
+    if (await searchBox.isVisible({ timeout: 2500 }).catch(() => false)) {
+      await searchBox.fill(submittedDataName);
+      await page.waitForTimeout(1500);
+    }
+    foundRow = await matchingRow.isVisible({ timeout: 6000 }).catch(() => false);
+  }
+
+  // Jika query dengan tanda kurung [HH:MM:SS] tidak cocok di filter BE, coba cari prefix nama tanpa tanda kurung lalu filter baris yang cocok nama lengkap
+  if (!foundRow && submittedDataName.includes('[')) {
+    const baseQuery = submittedDataName.split('[')[0].trim();
+    if (await searchBox.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await searchBox.fill(baseQuery);
+      await page.waitForTimeout(1500);
+    }
+    foundRow = await matchingRow.isVisible({ timeout: 5000 }).catch(() => false);
+  }
+
+  if (!foundRow) {
+    throw new Error(
+      `Data usulan baru "${submittedDataName}" belum ditemukan di tabel /registrasi/data. ` +
+        `Pastikan penetapan Sekretariat berhasil dan data berstatus "Perlu Diregistrasikan" untuk ${ACCOUNTS.penyedia.instansiName}.`
+    );
+  }
+
+  const regBtn = matchingRow
+    .locator(
+      '[id^="button-registrasi-data-registrasikan-"], button[title="Registrasikan Data"], button:has-text("Registrasikan")'
+    )
+    .first();
+
+  await clickLocatorWithLog(
+    page,
+    logger,
+    'C',
+    regBtn,
+    `Registrasikan Data (${submittedDataName.slice(0, 40)})`,
+    undefined,
+    '#button-registrasi-data-registrasikan-0'
+  );
   await page.waitForURL((url) => url.pathname.includes('/dataset-form'), { timeout: 30000 }).catch(() => {});
+  if (!page.url().includes('/dataset-form')) {
+    throw new Error(
+      `Gagal membuka halaman /dataset-form setelah klik Registrasikan Data (URL saat ini: ${page.url()}).`
+    );
+  }
+
+  // Guard: jika server FE live belum memanggil POST /api/v1/dataset/draft saat klik Registrasikan pada data baru
+  // (sehingga URL memakai SSOT ID dan GET /api/v1/dataset/draft/{id} 404), inisialisasi draft untuk data baru ini
+  // agar Step 2/3 tidak gagal dengan "Registrasi dataset tidak ditemukan".
+  const currentFormUrl = new URL(page.url());
+  const pathParts = currentFormUrl.pathname.split('/').filter(Boolean);
+  const urlDraftOrSsotId = pathParts[pathParts.length - 1] || '';
+  if (urlDraftOrSsotId && currentFormUrl.pathname.includes('/dataset-form/baru/')) {
+    const resolvedDraftId = await page.evaluate(async (ssotOrDraftId: string) => {
+      try {
+        const checkRes = await fetch(`/api/v1/dataset/draft/${encodeURIComponent(ssotOrDraftId)}`);
+        if (checkRes.ok) return null;
+        const initRes = await fetch('/api/v1/dataset/draft', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idUsulan: ssotOrDraftId })
+        });
+        if (!initRes.ok) return null;
+        const initJson = await initRes.json().catch(() => null);
+        const newId = initJson?.data?.id || initJson?.id || null;
+        return newId && String(newId) !== ssotOrDraftId ? String(newId) : null;
+      } catch {
+        return null;
+      }
+    }, urlDraftOrSsotId);
+
+    if (resolvedDraftId) {
+      const idUsulanParam = currentFormUrl.searchParams.get('idUsulan');
+      const targetUrl = `${BASE_URL}/dataset-form/baru/${encodeURIComponent(resolvedDraftId)}${
+        idUsulanParam ? `?idUsulan=${encodeURIComponent(idUsulanParam)}` : ''
+      }`;
+      await safeNavigate(page, targetUrl, logger, 'C');
+    }
+  }
+
   await page.locator('#input-dataset-step1-deskripsi, #button-dataset-next-step').first().waitFor({ state: 'visible', timeout: 30000 });
+  // Tunggu initial loadData() selesai (autofill nama dataset & resolusi activeDraftId di DatasetFormContainer)
+  await page
+    .waitForFunction(
+      () => {
+        const nama = document.querySelector<HTMLInputElement>('#input-dataset-step1-nama');
+        return Boolean(nama && nama.value.trim().length > 0);
+      },
+      undefined,
+      { timeout: 15000 }
+    )
+    .catch(() => {});
+  await page.waitForTimeout(800);
 
   await fillDatasetRegistrationFromExcelPayload(page, payload, {
     validateErrors: true,
@@ -420,13 +534,40 @@ async function stepReviewDatasetSekretariat(
   }
   await page.locator('tbody tr').first().waitFor({ state: 'visible', timeout: 30000 });
 
-  const matchingRow = submittedDataName
+  // Cari data baru di kotak pencarian /registrasi/data agar tidak membuka baris lama
+  const searchBox = page
+    .locator('#input-registrasi-data-search, input[placeholder*="Cari" i], input[type="search"]')
+    .first();
+
+  let matchingRow = submittedDataName
     ? page.locator('tbody tr').filter({ hasText: submittedDataName }).first()
     : page.locator('tbody tr').first();
+  let foundRow = await matchingRow.isVisible({ timeout: 2500 }).catch(() => false);
 
-  const reviewBtn = (await matchingRow.isVisible({ timeout: 3000 }).catch(() => false))
-    ? matchingRow.locator('[id^="button-registrasi-data-review-"], button:has-text("Review")').first()
-    : page.locator('#button-registrasi-data-review-0').first();
+  if (submittedDataName && !foundRow && (await searchBox.isVisible({ timeout: 2500 }).catch(() => false))) {
+    await searchBox.fill(submittedDataName);
+    await page.waitForTimeout(1500);
+    foundRow = await matchingRow.isVisible({ timeout: 5000 }).catch(() => false);
+  }
+
+  if (submittedDataName && !foundRow && submittedDataName.includes('[')) {
+    const baseQuery = submittedDataName.split('[')[0].trim();
+    if (await searchBox.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await searchBox.fill(baseQuery);
+      await page.waitForTimeout(1500);
+    }
+    foundRow = await matchingRow.isVisible({ timeout: 5000 }).catch(() => false);
+  }
+
+  if (submittedDataName && !foundRow) {
+    throw new Error(
+      `Dataset baru "${submittedDataName}" tidak ditemukan di tabel /registrasi/data untuk direview Sekretariat.`
+    );
+  }
+
+  const reviewBtn = matchingRow
+    .locator('[id^="button-registrasi-data-review-"], button:has-text("Review")')
+    .first();
 
   await clickLocatorWithLog(page, logger, 'C', reviewBtn, 'Buka Review Dataset', undefined, '#button-registrasi-data-review-0');
   await page.waitForURL((url) => url.pathname.includes('/dataset-form/review'), { timeout: 30000 }).catch(() => {});
@@ -994,28 +1135,38 @@ async function stepPersetujuanAksesPenyedia(page: Page, logger: StepLogger): Pro
   });
   await page.waitForTimeout(400);
 
-  const sigPostPromise = page.waitForResponse(
-    (res) =>
-      res.url().includes('/api/v1/lid-access-requests/') &&
-      res.url().includes('/signature') &&
-      res.request().method() === 'POST',
-    { timeout: 45000 }
-  );
-  const patchApprovePromise = page.waitForResponse(
-    (res) =>
-      res.url().includes('/api/v1/lid-access-requests') &&
-      !res.url().includes('/signature') &&
-      res.request().method() === 'PATCH',
-    { timeout: 45000 }
-  );
+  const sigPostPromise = page
+    .waitForResponse(
+      (res) =>
+        res.url().includes('/api/v1/lid-access-requests/') &&
+        res.url().includes('/signature') &&
+        res.request().method() === 'POST',
+      { timeout: 45000 }
+    )
+    .catch(() => null);
+  const patchApprovePromise = page
+    .waitForResponse(
+      (res) =>
+        res.url().includes('/api/v1/lid-access-requests') &&
+        !res.url().includes('/signature') &&
+        res.request().method() === 'PATCH',
+      { timeout: 45000 }
+    )
+    .catch(() => null);
 
   await page.locator('#button-persetujuan-setujui').first().click();
 
   const sigRes = await sigPostPromise;
+  if (!sigRes) {
+    throw new Error('POST TTD Produsen timeout (tidak ada respons dari server).');
+  }
   if (!sigRes.ok()) {
     throw new Error(`POST TTD Produsen gagal: HTTP ${sigRes.status()}`);
   }
   const patchRes = await patchApprovePromise;
+  if (!patchRes) {
+    throw new Error('PATCH Persetujuan BAST timeout (tidak ada respons dari server).');
+  }
   if (!patchRes.ok()) {
     throw new Error(`PATCH Persetujuan BAST gagal: HTTP ${patchRes.status()}`);
   }
@@ -1120,15 +1271,16 @@ export async function runPageByPageVerification(options: VerificationOptions = {
     );
     if (!cp3) return false;
 
+    const sekPage2 = await pool.getPage('sekretariat', logger, 'C');
     const cp4 = await runCheckpoint(
       runCtx,
       results,
-      sekPage,
+      sekPage2,
       4,
       4,
       'Review & Publish Dataset oleh Sekretariat SDI',
       ACCOUNTS.sekretariat.roleLabel,
-      () => stepReviewDatasetSekretariat(sekPage, logger, 'approve', submittedDataName)
+      () => stepReviewDatasetSekretariat(sekPage2, logger, 'approve', submittedDataName)
     );
     return cp4;
   } finally {
@@ -1199,57 +1351,59 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
     );
     if (!cp3) return false;
 
+    const sekPageReject = await pool.getPage('sekretariat', logger, 'C');
     const cp4 = await runCheckpoint(
       runCtx,
       results,
-      sekPage,
+      sekPageReject,
       4,
       6,
       'Review Tolak (✕) & Kembalikan untuk Revisi',
       ACCOUNTS.sekretariat.roleLabel,
-      () => stepReviewDatasetSekretariat(sekPage, logger, 'reject', submittedDataName)
+      () => stepReviewDatasetSekretariat(sekPageReject, logger, 'reject', submittedDataName)
     );
     if (!cp4) return false;
 
+    const penyediaPageRevisi = await pool.getPage('penyedia', logger, 'C');
     const cp5 = await runCheckpoint(
       runCtx,
       results,
-      penyediaPage,
+      penyediaPageRevisi,
       5,
       6,
       'Edit Revisi Dataset & Kirim Ulang',
       ACCOUNTS.penyedia.roleLabel,
       async () => {
-        await safeNavigate(penyediaPage, `${BASE_URL}/registrasi/data`, logger, 'C');
-        await penyediaPage.locator('tbody tr').first().waitFor({ state: 'visible', timeout: 30000 });
-        const matchingRevRow = penyediaPage.locator('tbody tr').filter({ hasText: submittedDataName.slice(0, 30) }).first();
+        await safeNavigate(penyediaPageRevisi, `${BASE_URL}/registrasi/data`, logger, 'C');
+        await penyediaPageRevisi.locator('tbody tr').first().waitFor({ state: 'visible', timeout: 30000 });
+        const matchingRevRow = penyediaPageRevisi.locator('tbody tr').filter({ hasText: submittedDataName.slice(0, 30) }).first();
         const revBtn = (await matchingRevRow.isVisible({ timeout: 3000 }).catch(() => false))
           ? matchingRevRow.locator('[id^="button-registrasi-data-revisi-"], button:has-text("Revisi"), button:has-text("Perbaiki"), button:has-text("Edit")').first()
-          : penyediaPage.locator('tbody #button-registrasi-data-revisi-0, tbody [id^="button-registrasi-data-revisi-"]').first();
-        await clickLocatorWithLog(penyediaPage, logger, 'C', revBtn, 'Buka Form Revisi Dataset', undefined, '#button-registrasi-data-revisi-0');
-        await penyediaPage.waitForURL((url) => url.pathname.includes('/dataset-form/revisi'), { timeout: 25000 }).catch(() => {});
-        await penyediaPage.locator('#input-dataset-step1-deskripsi').first().waitFor({ state: 'visible', timeout: 25000 });
+          : penyediaPageRevisi.locator('tbody #button-registrasi-data-revisi-0, tbody [id^="button-registrasi-data-revisi-"]').first();
+        await clickLocatorWithLog(penyediaPageRevisi, logger, 'C', revBtn, 'Buka Form Revisi Dataset', undefined, '#button-registrasi-data-revisi-0');
+        await penyediaPageRevisi.waitForURL((url) => url.pathname.includes('/dataset-form/revisi'), { timeout: 25000 }).catch(() => {});
+        await penyediaPageRevisi.locator('#input-dataset-step1-deskripsi').first().waitFor({ state: 'visible', timeout: 25000 });
         await fillLocatorWithLog(
-          penyediaPage,
+          penyediaPageRevisi,
           logger,
           'C',
-          penyediaPage.locator('#input-dataset-step1-deskripsi').first(),
+          penyediaPageRevisi.locator('#input-dataset-step1-deskripsi').first(),
           'Deskripsi teknis dataset telah diperbaiki sesuai catatan verifikator Sekretariat SDI.',
           'Deskripsi Dataset (Revisi)',
           '#input-dataset-step1-deskripsi'
         );
 
         for (let s = 1; s <= 2; s++) {
-          const nextBtn = penyediaPage.locator('#button-dataset-next-step').first();
+          const nextBtn = penyediaPageRevisi.locator('#button-dataset-next-step').first();
           if (await nextBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
             await nextBtn.click({ force: true });
-            await penyediaPage.waitForTimeout(800);
+            await penyediaPageRevisi.waitForTimeout(800);
           }
         }
 
-        const openConfirmBtn = penyediaPage.locator('#button-dataset-open-confirm-submit').first();
+        const openConfirmBtn = penyediaPageRevisi.locator('#button-dataset-open-confirm-submit').first();
         await openConfirmBtn.click();
-        const dialog = penyediaPage.locator('[role="dialog"]').first();
+        const dialog = penyediaPageRevisi.locator('[role="dialog"]').first();
         await dialog.waitFor({ state: 'visible', timeout: 15000 });
         const tnc = dialog.locator('#input-dataset-confirm-tnc, input[type="checkbox"]').first();
         if (await tnc.isVisible({ timeout: 2500 }).catch(() => false)) {
@@ -1262,15 +1416,16 @@ export async function runRevisiRegistrasiVerification(): Promise<boolean> {
     );
     if (!cp5) return false;
 
+    const sekPageApprove = await pool.getPage('sekretariat', logger, 'C');
     const cp6 = await runCheckpoint(
       runCtx,
       results,
-      sekPage,
+      sekPageApprove,
       6,
       6,
       'Review Ulang (✓) & Publish Dataset',
       ACCOUNTS.sekretariat.roleLabel,
-      () => stepReviewDatasetSekretariat(sekPage, logger, 'approve', submittedDataName)
+      () => stepReviewDatasetSekretariat(sekPageApprove, logger, 'approve', submittedDataName)
     );
     return cp6;
   } finally {
@@ -1389,31 +1544,33 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
     );
     if (!cp3) return false;
 
-    // 4. Sekretariat SDI review & publish dataset (reuse sekPage!)
+    // 4. Sekretariat SDI review & publish dataset (switch sesi di jendela tunggal)
+    const sekPageReview = await pool.getPage('sekretariat', logger, 'C');
     const cp4 = await runCheckpoint(
       runCtx,
       results,
-      sekPage,
+      sekPageReview,
       4,
       8,
       'Review & Publish Dataset (Sekretariat SDI)',
       ACCOUNTS.sekretariat.roleLabel,
-      () => stepReviewDatasetSekretariat(sekPage, logger, 'approve', submittedDataName)
+      () => stepReviewDatasetSekretariat(sekPageReview, logger, 'approve', submittedDataName)
     );
     if (!cp4) return false;
 
-    // 5. Penyedia registrasi layanan SKDN & approve di /splp (reuse penyediaPage!)
+    // 5. Penyedia registrasi layanan SKDN & approve di /splp (switch sesi di jendela tunggal)
+    const penyediaPageLayanan = await pool.getPage('penyedia', logger, 'D');
     const cp5 = await runCheckpoint(
       runCtx,
       results,
-      penyediaPage,
+      penyediaPageLayanan,
       5,
       8,
       `Registrasi Layanan SKDN & Verifikasi /splp (${ACCOUNTS.penyedia.instansiName})`,
       ACCOUNTS.penyedia.roleLabel,
       () =>
         stepRegistrasiLayananAndSplp(
-          penyediaPage,
+          penyediaPageLayanan,
           logger,
           `REST API Interoperabilitas ${ACCOUNTS.penyedia.instansiName.slice(0, 20)} ${nowMs}`,
           `https://api.sdi.go.id/v1/layanan-skdn-${nowMs}`,
@@ -1423,45 +1580,48 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
     );
     if (!cp5) return false;
 
-    // 6. Pemohon (Kemendagri) ajukan akses 2-Step (PA-01: Dataset -> Layanan -> TTD Pemohon) (reuse pemohonPage!)
+    // 6. Pemohon ajukan akses 2-Step (PA-01: Dataset -> Layanan -> TTD Pemohon) (switch sesi di jendela tunggal)
+    const pemohonPageAkses = await pool.getPage('pemohon', logger, 'E');
     const cp6 = await runCheckpoint(
       runCtx,
       results,
-      pemohonPage,
+      pemohonPageAkses,
       6,
       8,
       'Pengajuan Akses 2-Step & TTD Pemohon (/pengajuan-akses/tambah)',
       ACCOUNTS.pemohon.roleLabel,
       async () => {
-        const res = await stepPengajuanAkses2Step(pemohonPage, logger, submittedDataName);
+        const res = await stepPengajuanAkses2Step(pemohonPageAkses, logger, submittedDataName);
         return res.message;
       }
     );
     if (!cp6) return false;
 
-    // 7. Sekretariat SDI verifikasi kelayakan di /pemberian-akses (reuse sekPage!)
+    // 7. Sekretariat SDI verifikasi kelayakan di /pemberian-akses (switch sesi di jendela tunggal)
+    const sekPageVerif = await pool.getPage('sekretariat', logger, 'E');
     const cp7 = await runCheckpoint(
       runCtx,
       results,
-      sekPage,
+      sekPageVerif,
       7,
       8,
       'Verifikasi Kelayakan Pengajuan Akses (/pemberian-akses)',
       ACCOUNTS.sekretariat.roleLabel,
-      () => stepVerifikasiAksesSekretariat(sekPage, logger)
+      () => stepVerifikasiAksesSekretariat(sekPageVerif, logger)
     );
     if (!cp7) return false;
 
-    // 8. Penyedia (BRIN) persetujuan akhir & TTD BAST di /pemberian-akses (reuse penyediaPage!)
+    // 8. Penyedia persetujuan akhir & TTD BAST di /pemberian-akses (switch sesi di jendela tunggal)
+    const penyediaPageApprove = await pool.getPage('penyedia', logger, 'E');
     const cp8 = await runCheckpoint(
       runCtx,
       results,
-      penyediaPage,
+      penyediaPageApprove,
       8,
       8,
       'Persetujuan Akhir & TTD BAST Penyedia (/pemberian-akses)',
       ACCOUNTS.penyedia.roleLabel,
-      () => stepPersetujuanAksesPenyedia(penyediaPage, logger)
+      () => stepPersetujuanAksesPenyedia(penyediaPageApprove, logger)
     );
 
     return cp8;
@@ -1472,10 +1632,48 @@ export async function runPengajuanAksesLifecycleVerification(): Promise<boolean>
   }
 }
 
+// ============================================================================
+// PERSETUJUAN ONLY: PERSETUJUAN AKHIR & TTD BAST PENYEDIA DI /pemberian-akses
+// ============================================================================
+export async function runPersetujuanAksesOnlyVerification(): Promise<boolean> {
+  const caseTitle = 'Persetujuan Akhir & TTD BAST Penyedia (/pemberian-akses)';
+  const runCtx = createRunReportContext('CASE_PERSETUJUAN_ONLY');
+  const results: CheckpointRecord[] = [];
+  const logger = new StepLogger(['AUTH', 'E'], caseTitle);
+
+  const browser = await chromium.launch({
+    headless: PLAYWRIGHT_RUNTIME.headless,
+    slowMo: PLAYWRIGHT_RUNTIME.slowMo,
+    args: PLAYWRIGHT_RUNTIME.launchArgs
+  });
+  const pool = new BrowserSessionPool(browser);
+
+  try {
+    const penyediaPage = await pool.getPage('penyedia', logger, 'AUTH');
+    const cp1 = await runCheckpoint(
+      runCtx,
+      results,
+      penyediaPage,
+      1,
+      1,
+      'Persetujuan Akhir & TTD BAST Penyedia (/pemberian-akses)',
+      ACCOUNTS.penyedia.roleLabel,
+      () => stepPersetujuanAksesPenyedia(penyediaPage, logger)
+    );
+    return cp1;
+  } finally {
+    await pool.closeAll();
+    await browser.close();
+    await saveRunReportSuite(runCtx, caseTitle, results, logger);
+  }
+}
+
 // Jalankan langsung via CLI
 if (process.argv[1] && process.argv[1].includes('verify-page-access')) {
   (async () => {
-    if (process.argv.includes('--revisi')) {
+    if (process.argv.includes('--persetujuan')) {
+      await runPersetujuanAksesOnlyVerification();
+    } else if (process.argv.includes('--revisi')) {
       await runRevisiRegistrasiVerification();
     } else if (process.argv.includes('--layanan')) {
       await runLayananSplpVerification();

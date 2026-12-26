@@ -41,7 +41,7 @@ export const KEMENDAGRI_DATASETS: AgencyDatasetTemplate[] = [
     nama: 'Data Agregat Kependudukan per Wilayah Administrasi',
     deskripsi:
       'Data agregat jumlah penduduk dan kepala keluarga bersih hasil konsolidasi SIAK Terpusat per provinsi dan kabupaten/kota.',
-    tema: 'Kependudukan dan Catatan Sipil',
+    tema: 'Pemerintahan Umum, Perlindungan Sosial dan Kesehatan',
     jenisData: 'Data Induk',
     frekuensi: 'Semesteran',
     klasifikasiRisiko: 'Terbatas',
@@ -115,8 +115,8 @@ export const KEMENDAGRI_DATASETS: AgencyDatasetTemplate[] = [
     nama: 'Master Kode dan Data Wilayah Administrasi Pemerintahan',
     deskripsi:
       'Referensi nasional kode dan nama provinsi, kabupaten/kota, kecamatan, serta desa/kelurahan sesuai keputusan Menteri Dalam Negeri.',
-    tema: 'Pemerintahan dan Administrasi Wilayah',
-    jenisData: 'Data Referensi',
+    tema: 'Pemerintahan Umum, Pembangunan Daerah',
+    jenisData: 'Kode Referensi',
     frekuensi: 'Tahunan',
     klasifikasiRisiko: 'Terbatas',
     namaEntitas: 'master_wilayah_administrasi',
@@ -189,7 +189,7 @@ export const KEMENDAGRI_DATASETS: AgencyDatasetTemplate[] = [
     nama: 'Indeks Inovasi Daerah (IID) Pemerintah Provinsi dan Kab/Kota',
     deskripsi:
       'Hasil pengukuran dan penilaian indeks inovasi tata kelola pemerintahan daerah serta pelayanan publik di seluruh pemda.',
-    tema: 'Pemerintahan dan Inovasi Daerah',
+    tema: 'Pemerintahan Umum, Pembangunan Daerah',
     jenisData: 'Data Induk',
     frekuensi: 'Tahunan',
     klasifikasiRisiko: 'Terbatas',
@@ -263,7 +263,7 @@ export const KEMENDAGRI_DATASETS: AgencyDatasetTemplate[] = [
     nama: 'Realisasi Anggaran Pendapatan dan Belanja Daerah (APBD)',
     deskripsi:
       'Data ringkasan pagu dan realisasi pendapatan serta belanja daerah yang dihimpun melalui Sistem Informasi Pemerintahan Daerah (SIPD).',
-    tema: 'Keuangan Daerah dan Pembangunan',
+    tema: 'Ekonomi dan Industri, Pembangunan Daerah',
     jenisData: 'Data Transaksi',
     frekuensi: 'Triwulanan',
     klasifikasiRisiko: 'Terbatas',
@@ -340,7 +340,7 @@ export const BRIN_DATASETS: AgencyDatasetTemplate[] = [
     nama: 'Indeks Daya Saing Daerah (IDSD) Nasional',
     deskripsi:
       'Data skor pengukuran Indeks Daya Saing Daerah berbasis 12 pilar inovasi, SDM, dan ekosistem riset seluruh provinsi dan kabupaten/kota.',
-    tema: 'Riset, Ilmu Pengetahuan, dan Teknologi',
+    tema: 'Ekonomi dan Industri, Pendidikan dan Tenaga Kerja',
     jenisData: 'Data Induk',
     frekuensi: 'Tahunan',
     klasifikasiRisiko: 'Terbatas',
@@ -414,7 +414,7 @@ export const BRIN_DATASETS: AgencyDatasetTemplate[] = [
     nama: 'Data Kekayaan Intelektual dan Paten Hasil Riset Nasional',
     deskripsi:
       'Katalog invensi, paten terdaftar, hak cipta, dan desain industri hasil kegiatan penelitian dan inovasi di lingkungan BRIN dan mitra daerah.',
-    tema: 'Riset, Ilmu Pengetahuan, dan Teknologi',
+    tema: 'Ekonomi dan Industri, Pendidikan dan Tenaga Kerja',
     jenisData: 'Data Induk',
     frekuensi: 'Triwulanan',
     klasifikasiRisiko: 'Terbatas',
@@ -488,7 +488,7 @@ export const BRIN_DATASETS: AgencyDatasetTemplate[] = [
     nama: 'Data Infrastruktur Laboratorium dan Layanan Sains Terbuka (ELSA)',
     deskripsi:
       'Inventarisasi fasilitas laboratorium, peralatan pengujian sains, serta ketersediaan layanan riset terbuka BRIN di berbagai wilayah.',
-    tema: 'Riset, Ilmu Pengetahuan, dan Teknologi',
+    tema: 'Ekonomi dan Industri, Pendidikan dan Tenaga Kerja',
     jenisData: 'Data Induk',
     frekuensi: 'Semesteran',
     klasifikasiRisiko: 'Terbatas',

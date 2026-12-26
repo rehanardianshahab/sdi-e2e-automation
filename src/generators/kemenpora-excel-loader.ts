@@ -6,7 +6,7 @@ import { SdiAutomationPayload } from '../schemas/sdi-e2e.schema.js';
 import { resolveInstansiContext } from '../utils/instansi-helper.js';
 import { assertNoValidationErrors } from '../utils/page-error-guard.js';
 import { StepLogger, ModuleCode } from '../utils/step-logger.js';
-import { fillLocatorWithLog, clickLocatorWithLog, selectLocatorWithLog, selectAdvanceDropdown } from '../utils/id-helper.js';
+import { fillLocatorWithLog, clickLocatorWithLog, selectLocatorWithLog, selectAdvanceDropdown, selectAdvanceDropdownMultiple } from '../utils/id-helper.js';
 
 export interface RegDatasetRow {
   idDataset: string;       // e.g. DS-PORA-001 s.d. DS-PORA-030
@@ -561,6 +561,20 @@ export function buildSdiPayloadFromKemenporaExcel(options?: {
   };
 }
 
+// Daftar resmi Tema Dataset sesuai schema Portal SDI (fe-dev-2026)
+export const TEMA_DATASET_OPTS = [
+  'Ekonomi dan Industri',
+  'Lingkungan dan Sumber Daya Alam',
+  'Budaya dan Agama',
+  'Perlindungan Sosial dan Kesehatan',
+  'Pembangunan Daerah',
+  'Pendidikan dan Tenaga Kerja',
+  'Pemerintahan Umum',
+  'Pendukung Umum',
+  'Ketertiban Umum dan Keselamatan',
+  'Pertahanan dan Luar Negeri'
+] as const;
+
 /**
  * Mengisi form Registrasi Dataset pada Portal SDI:
  * - Step 1: Insert Dataset dari worksheet RegDataset (berdasarkan ID Dataset DS-PORA-xxx)
@@ -616,23 +630,100 @@ export async function fillDatasetRegistrationFromExcelPayload(
   };
 
   // ==========================================================================
-  // STEP 1: INSERT DATASET DARI WORKSHEET RegDataset
+  // STEP 1: INSERT DATASET DARI WORKSHEET RegDataset (URUTAN ATAS ➔ BAWAH)
+  // 1. Informasi Dasar -> 2. Sub Form Area Dampak -> 3. Klasifikasi (otomatis) & Format
   // ==========================================================================
   console.log(
     `   ▶ [Step 1 - RegDataset] Insert Dataset ${step1.idDataset || ''} (${step1.nama})...`
   );
+
+  // 1a. Deskripsi Dataset
   const descInput = page.locator('#input-dataset-step1-deskripsi, textarea').first();
   if (await descInput.isVisible({ timeout: 5000 }).catch(() => false)) {
     await fillField(
       descInput,
-      (step1.deskripsi || 'Tabel untuk menyimpan data keolahragaan').slice(0, 255),
+      (step1.deskripsi || 'Tabel untuk menyimpan data nasional').slice(0, 255),
       'Deskripsi Dataset',
       '#input-dataset-step1-deskripsi'
     );
   }
 
-  // Klasifikasi Risiko: Terbuka | Terbatas | Tertutup
+  // 1b. Tema Dataset (Multiple Selection berdasarkan TEMA_DATASET_OPTS) & Jenis Data
+  const temaSelect = page.locator('#select-dataset-step1-tema').first();
+  if (await temaSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
+    const rawTemas = String(step1.tema || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    // Cocokkan tiap tema ke daftar resmi TEMA_DATASET_OPTS
+    const resolvedTemas: string[] = [];
+    for (const raw of rawTemas) {
+      const lower = raw.toLowerCase();
+      const matched = TEMA_DATASET_OPTS.find(
+        (opt) => opt.toLowerCase() === lower || opt.toLowerCase().includes(lower) || lower.includes(opt.toLowerCase())
+      );
+      if (matched && !resolvedTemas.includes(matched)) {
+        resolvedTemas.push(matched);
+      }
+    }
+    // Pastikan minimal 2 tema dari list resmi agar multiple-selection ikut teruji
+    if (resolvedTemas.length === 0) {
+      resolvedTemas.push('Pemerintahan Umum', 'Pembangunan Daerah');
+    } else if (resolvedTemas.length === 1) {
+      const second = TEMA_DATASET_OPTS.find((opt) => opt !== resolvedTemas[0]) || 'Pembangunan Daerah';
+      resolvedTemas.push(second);
+    }
+
+    const pickedTemas = await selectAdvanceDropdownMultiple(page, temaSelect, resolvedTemas, {
+      fieldLabel: 'Tema Dataset (Multiple)',
+      logger,
+      moduleCode: mod,
+      fallbackFirst: true
+    }).catch(() => []);
+    if (pickedTemas.length > 0) {
+      console.log(`      🏷️ Tema Dataset (${pickedTemas.length} terpilih): ${pickedTemas.join(', ')}`);
+    }
+  }
+
+  const jenisSelect = page.locator('#select-dataset-step1-jenis-data').first();
+  if (await jenisSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await selectField(jenisSelect, { label: step1.jenisData || 'Data Induk' }, 'Jenis Data', '#select-dataset-step1-jenis-data').catch(async () => {
+      await selectField(jenisSelect, { index: 0 }, 'Jenis Data', '#select-dataset-step1-jenis-data').catch(() => {});
+    });
+  }
+
+  // 2. SUB FORM AREA DAMPAK (Diisi lebih dulu -> Klasifikasi Risiko di bawah otomatis mengikuti skor!)
+  //    Skor 3–7: Terbuka (rendah/rendah/rendah = 3)
+  //    Skor 8–11: Terbatas (sedang/tinggi/sedang = 11)
+  //    Skor 12–15: Tertutup (tinggi/tinggi/tinggi = 15)
   const targetKlasifikasi = step1.klasifikasiRisiko || 'Terbatas';
+  const kerahasiaanVal =
+    step1.dampakKerahasiaan ||
+    (targetKlasifikasi === 'Tertutup' ? 'tinggi' : targetKlasifikasi === 'Terbuka' ? 'rendah' : 'sedang');
+  const integritasVal =
+    step1.dampakIntegritas ||
+    (targetKlasifikasi === 'Terbuka' ? 'rendah' : 'tinggi');
+  const ketersediaanVal =
+    step1.dampakKetersediaan ||
+    (targetKlasifikasi === 'Tertutup' ? 'tinggi' : targetKlasifikasi === 'Terbuka' ? 'rendah' : 'sedang');
+
+  const dampakKerahasiaan = page.locator('#select-dataset-step1-dampak-kerahasiaan').first();
+  if (await dampakKerahasiaan.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await selectField(dampakKerahasiaan, { value: kerahasiaanVal }, 'Dampak Kerahasiaan', '#select-dataset-step1-dampak-kerahasiaan').catch(() => {});
+  }
+
+  const dampakIntegritas = page.locator('#select-dataset-step1-dampak-integritas').first();
+  if (await dampakIntegritas.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await selectField(dampakIntegritas, { value: integritasVal }, 'Dampak Integritas', '#select-dataset-step1-dampak-integritas').catch(() => {});
+  }
+
+  const dampakKetersediaan = page.locator('#select-dataset-step1-dampak-ketersediaan').first();
+  if (await dampakKetersediaan.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await selectField(dampakKetersediaan, { value: ketersediaanVal }, 'Dampak Ketersediaan', '#select-dataset-step1-dampak-ketersediaan').catch(() => {});
+  }
+
+  // 3. KLASIFIKASI & FORMAT DATA (Klasifikasi Risiko otomatis mengikuti Area Dampak)
   const risikoIdMap: Record<string, string> = {
     Terbuka: '#button-dataset-step1-risiko-terbuka',
     Terbatas: '#button-dataset-step1-risiko-terbatas',
@@ -640,17 +731,26 @@ export async function fillDatasetRegistrationFromExcelPayload(
   };
   const specificRisikoBtn = page.locator(risikoIdMap[targetKlasifikasi] || '#button-dataset-step1-risiko-terbatas').first();
   if (await specificRisikoBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    const isDisabled = await specificRisikoBtn.isDisabled().catch(() => true);
     const btnClass = (await specificRisikoBtn.getAttribute('class')) || '';
-    if (!btnClass.includes('emerald') && !btnClass.includes('primary')) {
+    const isAlreadyActive =
+      btnClass.includes('secondary-green') ||
+      btnClass.includes('secondary-amber') ||
+      btnClass.includes('amber') ||
+      btnClass.includes('emerald') ||
+      btnClass.includes('bg-ds-primary-50');
+    if (!isDisabled && !isAlreadyActive) {
       await clickField(specificRisikoBtn, `Klasifikasi Risiko: ${targetKlasifikasi}`, risikoIdMap[targetKlasifikasi] || '#button-dataset-step1-risiko-terbatas');
     }
-    console.log(`      🏷️ Klasifikasi Risiko: ${targetKlasifikasi}`);
-  } else {
-    const fallbackRisikoBtn = page.locator(`button:has-text("${targetKlasifikasi}")`).first();
-    if (await fallbackRisikoBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await clickField(fallbackRisikoBtn, `Klasifikasi Risiko: ${targetKlasifikasi}`, `button:has-text("${targetKlasifikasi}")`);
-      console.log(`      🏷️ Klasifikasi Risiko: ${targetKlasifikasi}`);
-    }
+    console.log(`      🏷️ Klasifikasi Risiko (otomatis dari Area Dampak): ${targetKlasifikasi}`);
+  }
+
+  // Frekuensi Pemutakhiran
+  const frekuensiSelect = page.locator('#select-dataset-step1-frekuensi').first();
+  if (await frekuensiSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await selectField(frekuensiSelect, { label: step1.frekuensi || 'Tahunan' }, 'Frekuensi Pemutakhiran', '#select-dataset-step1-frekuensi').catch(async () => {
+      await selectField(frekuensiSelect, { label: 'Tahunan' }, 'Frekuensi Pemutakhiran', '#select-dataset-step1-frekuensi').catch(() => {});
+    });
   }
 
   // Format Data: JSON (pastikan aktif, jangan toggle off jika sudah aktif)
@@ -671,44 +771,6 @@ export async function fillDatasetRegistrationFromExcelPayload(
         await clickField(fmtBtn, `Format Data: ${fmt}`, `button:has-text("${fmt}")`).catch(() => {});
       }
     }
-  }
-
-  // Isi Dropdown Selects di Step 1
-  const temaSelect = page.locator('#select-dataset-step1-tema').first();
-  if (await temaSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await selectField(temaSelect, { label: step1.tema || 'Pendidikan dan Tenaga Kerja' }, 'Tema Dataset', '#select-dataset-step1-tema').catch(async () => {
-      await selectField(temaSelect, { index: 4 }, 'Tema Dataset', '#select-dataset-step1-tema').catch(() => {});
-    });
-  }
-
-  const jenisSelect = page.locator('#select-dataset-step1-jenis-data').first();
-  if (await jenisSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await selectField(jenisSelect, { label: 'Data Induk' }, 'Jenis Data', '#select-dataset-step1-jenis-data').catch(async () => {
-      await selectField(jenisSelect, { index: 4 }, 'Jenis Data', '#select-dataset-step1-jenis-data').catch(() => {});
-    });
-  }
-
-  const frekuensiSelect = page.locator('#select-dataset-step1-frekuensi').first();
-  if (await frekuensiSelect.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await selectField(frekuensiSelect, { label: step1.frekuensi || 'Tahunan' }, 'Frekuensi Pemutakhiran', '#select-dataset-step1-frekuensi').catch(async () => {
-      await selectField(frekuensiSelect, { label: 'Tahunan' }, 'Frekuensi Pemutakhiran', '#select-dataset-step1-frekuensi').catch(() => {});
-    });
-  }
-
-  const impactVal = targetKlasifikasi === 'Tertutup' ? 'tinggi' : 'sedang';
-  const dampakKerahasiaan = page.locator('#select-dataset-step1-dampak-kerahasiaan').first();
-  if (await dampakKerahasiaan.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await selectField(dampakKerahasiaan, { value: impactVal }, 'Dampak Kerahasiaan', '#select-dataset-step1-dampak-kerahasiaan').catch(() => {});
-  }
-
-  const dampakIntegritas = page.locator('#select-dataset-step1-dampak-integritas').first();
-  if (await dampakIntegritas.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await selectField(dampakIntegritas, { value: 'tinggi' }, 'Dampak Integritas', '#select-dataset-step1-dampak-integritas').catch(() => {});
-  }
-
-  const dampakKetersediaan = page.locator('#select-dataset-step1-dampak-ketersediaan').first();
-  if (await dampakKetersediaan.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await selectField(dampakKetersediaan, { value: impactVal }, 'Dampak Ketersediaan', '#select-dataset-step1-dampak-ketersediaan').catch(() => {});
   }
 
   await page.waitForTimeout(500);
