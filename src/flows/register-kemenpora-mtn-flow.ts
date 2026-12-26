@@ -71,16 +71,20 @@ export interface RegisterKemenporaOptions {
  */
 export async function runInsertSingleKemenporaBundle(bundle: KemenporaDatasetBundle): Promise<boolean> {
   const isHeadless = process.env.HEADLESS !== 'false';
-  const browser = await chromium.launch({ headless: isHeadless, slowMo: 100 });
-  const BASE_URL = (process.env.BASE_URL || 'https://fe-staging.data.go.id').replace(/\/$/, '');
+  const browser = await chromium.launch({
+    headless: isHeadless,
+    slowMo: Number(process.env.SLOW_MO ?? (isHeadless ? 0 : 250)),
+    args: ['--start-maximized']
+  });
+  const BASE_URL = (process.env.BASE_URL || 'https://portal-frontend.sdi.work.gd').replace(/\/$/, '');
   const logger = new StepLogger(['AUTH', 'A', 'B', 'C'], `RegKemenpora-${bundle.idData}`);
-  const instansiCtx = resolveInstansiContext('exchange@test.kemendagri.go.id');
+  const instansiCtx = resolveInstansiContext(process.env.USER_PENGUSUL_USERNAME || 'exchange@test.kemendagri.go.id');
   const pengusulEmail = instansiCtx.loginEmail;
   const pengusulPassword = process.env.USER_PENGUSUL_PASSWORD || '123456789';
   const targetEmail = instansiCtx.targetLoginEmail;
   const targetPassword = instansiCtx.targetLoginPassword;
-  const sekEmail = process.env.USER_SEKRETARIAT_USERNAME || 'Mkalmunawar@gmail.com';
-  const sekPass = process.env.USER_SEKRETARIAT_PASSWORD || '@Celestial12';
+  const sekEmail = process.env.USER_SEKRETARIAT_USERNAME || 'sekretariat.sdi@yopmail.com';
+  const sekPass = process.env.USER_SEKRETARIAT_PASSWORD || '123456789';
 
   const payload = buildSdiPayloadFromKemenporaExcel({
     idData: bundle.idData,

@@ -1,6 +1,8 @@
 import { select, confirm } from '@inquirer/prompts';
 import { chromium } from 'playwright';
 import * as dotenv from 'dotenv';
+import { ACCOUNTS, BASE_URL, PLAYWRIGHT_RUNTIME } from './config/env.js';
+import { attachVisualCursor } from './utils/visual-cursor.js';
 import { generateSdiE2EPayload } from './generators/gemini-generator.js';
 import { StepLogger, ModuleCode } from './utils/step-logger.js';
 import { detectPageErrorsWithAi } from './utils/ai-error-detector.js';
@@ -39,8 +41,8 @@ function printBanner() {
   const timeStr = now
     .toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false })
     .replace(/\./g, ':');
-  const baseUrl = (process.env.BASE_URL || 'https://fe-staging.data.go.id').replace(/\/$/, '');
-  const userPengusul = process.env.USER_PENGUSUL_USERNAME || 'exchange@test.kemendagri.go.id';
+  const baseUrl = BASE_URL;
+  const userPengusul = ACCOUNTS.pemohon.username;
   const instansiCtx = resolveInstansiContext(userPengusul);
 
   console.log('╭──────────────────────────────────────────────────────────────────────────────────────╮');
@@ -200,16 +202,20 @@ async function main() {
   console.log(`│  ▸  Sumber Data  : ${sourceLabel.padEnd(65)}│`);
   console.log('╰──────────────────────────────────────────────────────────────────────────────────────╯\n');
 
-  const userEmail = process.env.USER_PENGUSUL_USERNAME || 'exchange@test.kemendagri.go.id';
-  const userPassword = process.env.USER_PENGUSUL_PASSWORD || '123456789';
+  const userEmail = ACCOUNTS.pemohon.username;
+  const userPassword = ACCOUNTS.pemohon.password;
 
   const logger = new StepLogger(fullExecutionList, sourceLabel);
   const payload = await generateSdiE2EPayload(undefined, userEmail);
 
-  const isHeadless = process.env.HEADLESS === 'true';
-  const browser = await chromium.launch({ headless: isHeadless, slowMo: 100 });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const browser = await chromium.launch({
+    headless: PLAYWRIGHT_RUNTIME.headless,
+    slowMo: PLAYWRIGHT_RUNTIME.slowMo,
+    args: PLAYWRIGHT_RUNTIME.launchArgs
+  });
+  const context = await browser.newContext({ viewport: PLAYWRIGHT_RUNTIME.viewport });
   const page = await context.newPage();
+  await attachVisualCursor(page);
   logger.setPage(page);
 
   try {

@@ -1,119 +1,116 @@
-# 🇮🇩 SPESIFIKASI ALUR PENGUJIAN END-TO-END (QA FLOW COMPARISON)
-**Portal Satu Data Indonesia (SDI)**  
-*Target Environment*: `https://fe-staging.data.go.id`  
-*Dibuat Otomatis*: 17/11/2026, 00.14.06 WIB
+# 🇮🇩 SPESIFIKASI ALUR PENGUJIAN END-TO-END (QA FLOW SPECIFICATION)
+**Portal Satu Data Indonesia (SDI) — Modul SKDN**  
+*Target Environment*: `https://portal-frontend.sdi.work.gd/`  
+*Branch Automasi*: `update-flow-akses`  
+*Disinkronkan dengan*: `fe-dev-2026` (`feat/skdn-adjust-uat`)
 
-> Dokumen ini disusun untuk Tim Quality Assurance (QA) guna memvalidasi kesesuaian alur bisnis aktual (*business flow*) dengan skrip automasi pengujian yang telah diimplementasikan.
+> Dokumen ini disusun untuk Tim Quality Assurance (QA) guna memvalidasi kesesuaian alur bisnis aktual (*business flow*) modul SKDN dengan skrip automasi pengujian yang telah diimplementasikan.
 
 ---
 
 ## 👥 AKUN PENGUJIAN YANG DIGUNAKAN
-| Role / Aktor | Instansi | Email Akun | Password |
-|---|---|---|---|
-| **Pengusul Data** | Kementerian Sosial (Kemensos) | `exchange@test.kemensos.go.id` | `123456789` |
-| **Walidata Pengampu** | Kementerian Dalam Negeri (Kemendagri) | `exchange@test.kemendagri.go.id` | `123456789` |
-| **Sekretariat SDI** | Tim Sekretariat Satu Data Indonesia | `Mkalmunawar@gmail.com` | `@Celestial12` |
+| Role / Aktor | Instansi | Email Akun | Password | Catatan Role SKDN |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pemohon / Pengusul Data** | Badan Riset dan Inovasi Nasional (`BADAN RISET DAN INOVASI NASIONAL`) | `walidata.de.produsen@yopmail.com` | `123456789` | `SKDN: WALIDATA` |
+| **Penyedia / Walidata / Produsen** | Kementerian Dalam Negeri (`KEMENTERIAN DALAM NEGERI`) | `exchange@test.kemendagri.go.id` | `123456789` | Wajib memiliki `active_role.SKDN` aktif |
+| **Sekretariat SDI** | Sekretariat Satu Data Indonesia (`SEKRETARIAT SDI`) | `sekretariat.sdi@yopmail.com` | `123456789` | `SKDN: SEKRETARIAT` |
 
 ---
 
-## 📌 MATRIKS PERBANDINGAN & SPESIFIKASI SKENARIO (CASE 1 S.D. CASE 4)
+## 🔄 CATATAN PERUBAHAN UI/FLOW TERBARU (`fe-dev-2026`)
+1. **Migrasi `<AdvanceDropdown>`**: Seluruh dropdown pada Kebutuhan Data (`#button-kebutuhan-form-instansi-trigger`, `#input-kebutuhan-form-produsen-data`), Dataset Form Step 1 & Step 3, Registrasi Layanan, serta Pengajuan Akses menggunakan komponen `<AdvanceDropdown>` (`role="combobox"` + `#<id>-search` + `button[role="option"]`).
+2. **Alur Pengajuan Akses via Jelajah Data / Layanan Data**: Pemohon mengakses `/jelajah-data`, mencari dataset target (`#input-jelajah-search`), membuka detail (`/jelajah-data/[id]`), lalu mengklik **Ajukan Permohonan Akses LID** (`#button-jelajah-layanan-ajukan-akses-0`) yang otomatis mengarahkan ke `/pengajuan-akses/tambah/[id]?serviceId=...` dengan **Nama Dataset** dan **Layanan yang Diminta** otomatis terisi & terkunci.
+3. **Pengesahan BAST 2-Step (Non BSRE & BSRE)**: Step 2 Pengajuan Akses (`/pengajuan-akses/tambah`) dan Modal Persetujuan Penyedia (`/pemberian-akses`) menyediakan tab **Tanda Tangan Non BSRE** (unggah PNG) dan **Tanda Tangan BSRE** (NIK + Passphrase). Automasi E2E menggunakan tab default **Non BSRE**.
+4. **Scoping Pemberian Akses (VA-02)**: Tombol Persetujuan Akhir (`#button-pemberian-akses-persetujuan-0`) hanya tampil bagi akun Penyedia yang instansinya cocok dengan `instansiPenyedia` pada permohonan (BRIN).
+
+---
+
+## 📌 MATRIKS SKENARIO PENGUJIAN (CASE 01 S.D. CASE 05)
 
 ### CASE-01: Case Data Terbatas (Klasifikasi Risiko Terbatas)
 - **Kategori**: Perencanaan s.d. Publikasi Dataset
-- **Deskripsi**: Alur lengkap dataset berklasifikasi Terbatas untuk interoperabilitas antarinstansi melalui SPLP/SKDN.
+- **Perintah**: `npm run check:terbatas`
+- **Deskripsi**: Alur lengkap dataset berklasifikasi Terbatas dari Kemendagri (Pemohon) ke BRIN (Penyedia) hingga Published oleh Sekretariat SDI.
 
 | Step | Aktor & Akun | Halaman / Rute | Aksi Pengujian | Elemen UI / Selector Kunci | Hasil yang Diharapkan (Expected Result) |
-|:---:|:---|:---|:---|:---|:---|
-| **#1** | **Pengusul Data (Kemensos)**<br><small>`exchange@test.kemensos.go.id`</small> | `/perencanaan/kebutuhan-data` | Login Kemensos & Mengajukan usulan kebutuhan data baru dengan instansi target Kemendagri. | `#button-kebutuhan-tambah`<br>`#input-kebutuhan-form-nama`<br>`select target instansi KEMENDAGRI`<br>`submit modal` | Usulan tercatat di tabel Kebutuhan Data dengan status awal "Diajukan". |
-| **#2** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/perencanaan/kebutuhan-data` | Sekretariat membuka usulan dan menetapkan hasil evaluasi menjadi "Dapat Disediakan". | `#button-kebutuhan-detail-0`<br>`#button-kebutuhan-detail-dapat-disediakan`<br>`textarea catatan review` | Status usulan kebutuhan data resmi berubah menjadi "Dapat Disediakan". |
-| **#3** | **Walidata Pengampu (Kemendagri)**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/data ➔ /dataset-form/baru/[id]` | Walidata mengisi registrasi dataset: Step 1 (Deskripsi maks 255 karakter, Klasifikasi: Terbatas, Dampak: Sedang, Tema, Frekuensi), Step 2 (Tambah Entitas), Step 3 (Tambah Kamus NIK) & Submit registrasi. | `#button-registrasi-data-registrasikan-0`<br>`button:has-text("Terbatas")`<br>`#button-dataset-next-step`<br>`#button-dataset-open-confirm-submit`<br>`checkbox persetujuan` | Dataset terdaftar dan status berubah menjadi "Menunggu Validasi". |
-| **#4** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/registrasi/data (atau /perencanaan/daftar-data) ➔ /dataset-form/review/[id]` | Sekretariat mereview form registrasi Step 1-3, meninjau kelengkapan metadata, lalu menyetujui dataset. | `#button-registrasi-data-review-0`<br>`button:has-text("Setujui Dataset (Published)")`<br>`dialog konfirmasi publish` | Dataset berhasil divalidasi dan resmi berstatus "Published". |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **#1** | **Pemohon (Kemendagri)**<br><small>`exchange@test.kemendagri.go.id`</small> | `/perencanaan/kebutuhan-data` | Login Kemendagri & mengajukan usulan kebutuhan data baru dengan instansi target **BADAN RISET DAN INOVASI NASIONAL**, memilih Unit Kerja Produsen (opsional cascading `AdvanceDropdown`), mengisi Walidata & Tujuan Pengusulan. | `#button-kebutuhan-ajukan`<br>`#input-kebutuhan-form-nama-data`<br>`#button-kebutuhan-form-instansi-trigger`<br>`#input-kebutuhan-form-produsen-data`<br>`#input-kebutuhan-form-tujuan-pengusulan`<br>`#button-kebutuhan-form-submit` | Usulan tercatat di tabel Kebutuhan Data dengan status awal **"Diajukan"**. |
+| **#2** | **Sekretariat SDI**<br><small>`sekretariat.sdi@yopmail.com`</small> | `/perencanaan/kebutuhan-data` | Sekretariat membuka modal detail/penetapan usulan, mengisi catatan review, lalu menekan tombol **"Dapat Disediakan"**. | `#button-kebutuhan-detail-0`<br>`#input-kebutuhan-detail-catatan-review`<br>`#button-kebutuhan-detail-dapat-disediakan` | Status usulan kebutuhan data berubah menjadi **"Dapat Disediakan"**. |
+| **#3** | **Penyedia (BRIN)**<br><small>`walidata.de.produsen@yopmail.com`</small> | `/registrasi/data` ➔ `/dataset-form/baru/[id]` | Penyedia mengisi registrasi dataset: Step 1 (Deskripsi maks 255 karakter, Klasifikasi: `Terbatas`, Tema, Jenis Data, Dampak, Frekuensi via `AdvanceDropdown`), Step 2 (Tambah Entitas), Step 3 (Tambah Kamus Data) & Submit registrasi. | `#button-registrasi-data-registrasikan-0`<br>`#button-dataset-step1-risiko-terbatas`<br>`#select-dataset-step1-tema`<br>`#button-dataset-next-step`<br>`#button-dataset-open-confirm-submit`<br>`#input-dataset-confirm-tnc`<br>`#button-dataset-confirm-submit` | Dataset terdaftar dan status berubah menjadi **"Menunggu Validasi"**. |
+| **#4** | **Sekretariat SDI**<br><small>`sekretariat.sdi@yopmail.com`</small> | `/registrasi/data` ➔ `/dataset-form/review/[id]` | Sekretariat meninjau form registrasi Step 1–3, lalu menyetujui dataset. | `#button-registrasi-data-review-0`<br>`#button-dataset-step1-review-approve`<br>`#button-dataset-review-approve` | Dataset berhasil divalidasi dan berstatus **"Published"**. |
 
 ---
 
 ### CASE-02: Case Data Tertutup (Klasifikasi Risiko Tertutup / Rahasia Negara)
 - **Kategori**: Perencanaan s.d. Publikasi Dataset
-- **Deskripsi**: Alur lengkap dataset berklasifikasi Tertutup dengan dampak kerahasiaan tinggi & pengecualian publik.
+- **Perintah**: `npm run check:tertutup`
+- **Deskripsi**: Alur lengkap dataset berklasifikasi Tertutup dengan dampak kerahasiaan, integritas, dan ketersediaan **Tinggi**.
 
 | Step | Aktor & Akun | Halaman / Rute | Aksi Pengujian | Elemen UI / Selector Kunci | Hasil yang Diharapkan (Expected Result) |
-|:---:|:---|:---|:---|:---|:---|
-| **#1** | **Pengusul Data (Kemensos)**<br><small>`exchange@test.kemensos.go.id`</small> | `/perencanaan/kebutuhan-data` | Mengajukan usulan kebutuhan data tertutup strategis nasional ke Kemendagri. | `#button-kebutuhan-tambah`<br>`#input-kebutuhan-form-nama`<br>`target KEMENDAGRI` | Usulan terkirim dengan status "Diajukan". |
-| **#2** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/perencanaan/kebutuhan-data` | Menetapkan usulan menjadi "Dapat Disediakan". | `#button-kebutuhan-detail-0`<br>`#button-kebutuhan-detail-dapat-disediakan` | Status usulan menjadi "Dapat Disediakan". |
-| **#3** | **Walidata Kemendagri**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/data ➔ /dataset-form/baru/[id]` | Mengisi form registrasi dengan Deskripsi (maks 255 karakter), Klasifikasi "Tertutup", Tingkat Dampak "Tinggi" (Kerahasiaan Negara), Entitas & Kamus Data, lalu kirim. | `button:has-text("Tertutup")`<br>`select value="tinggi"`<br>`#button-dataset-open-confirm-submit` | Dataset berstatus "Menunggu Validasi" dengan parameter kerahasiaan tertutup. |
-| **#4** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/registrasi/data ➔ /dataset-form/review/[id]` | Sekretariat mereview kelayakan data tertutup dan menyetujui publikasi berbatas. | `#button-registrasi-data-review-0`<br>`button:has-text("Setujui Dataset (Published)")` | Dataset berstatus "Published" pada katalog data tertutup. |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **#1** | **Pemohon (Kemendagri)** | `/perencanaan/kebutuhan-data` | Mengajukan usulan kebutuhan data tertutup strategis ke BRIN. | `#button-kebutuhan-ajukan`<br>`#button-kebutuhan-form-instansi-trigger` | Usulan terkirim dengan status **"Diajukan"**. |
+| **#2** | **Sekretariat SDI** | `/perencanaan/kebutuhan-data` | Menetapkan usulan menjadi **"Dapat Disediakan"**. | `#button-kebutuhan-detail-0`<br>`#button-kebutuhan-detail-dapat-disediakan` | Status usulan menjadi **"Dapat Disediakan"**. |
+| **#3** | **Penyedia (BRIN)** | `/registrasi/data` ➔ `/dataset-form/baru/[id]` | Mengisi form registrasi dengan Klasifikasi **"Tertutup"**, Dampak **"Tinggi"**, Entitas & Kamus Data, lalu kirim. | `#button-dataset-step1-risiko-tertutup`<br>`#select-dataset-step1-dampak-kerahasiaan`<br>`#button-dataset-open-confirm-submit` | Dataset berstatus **"Menunggu Validasi"** dengan parameter kerahasiaan tertutup. |
+| **#4** | **Sekretariat SDI** | `/registrasi/data` ➔ `/dataset-form/review/[id]` | Sekretariat mereview kelayakan data tertutup dan menyetujui publikasi. | `#button-registrasi-data-review-0`<br>`#button-dataset-review-approve` | Dataset berstatus **"Published"**. |
 
 ---
 
 ### CASE-03: Case Revisi Registrasi Data (Review Tolak ✕ ➔ Edit ➔ Setuju ✓ Published)
 - **Kategori**: Siklus Evaluasi & Revisi Dataset
-- **Deskripsi**: Revisi spesifik pada saat Registrasi Data di mana Sekretariat menolak dengan tombol ✕ (Silang), Walidata mengedit dan mengirim ulang, lalu disetujui hingga Published.
+- **Perintah**: `npm run check:revisi`
+- **Deskripsi**: Pengujian siklus penolakan review Step 1 (✕), perbaikan oleh Penyedia (BRIN), hingga persetujuan akhir Published oleh Sekretariat SDI.
 
 | Step | Aktor & Akun | Halaman / Rute | Aksi Pengujian | Elemen UI / Selector Kunci | Hasil yang Diharapkan (Expected Result) |
-|:---:|:---|:---|:---|:---|:---|
-| **#1** | **Pengusul (Kemensos)**<br><small>`exchange@test.kemensos.go.id`</small> | `/perencanaan/kebutuhan-data` | Pengusul membuat usulan kebutuhan data segar untuk pengujian alur revisi. | `#button-kebutuhan-tambah`<br>`#input-kebutuhan-form-nama` | Usulan baru terbit dengan status "Diajukan". |
-| **#2** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/perencanaan/kebutuhan-data` | Sekretariat menetapkan status menjadi "Dapat Disediakan". | `#button-kebutuhan-detail-dapat-disediakan` | Status usulan menjadi "Dapat Disediakan". |
-| **#3** | **Walidata Kemendagri**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/data ➔ form registrasi` | Walidata mengisi registrasi data Step 1 s.d. Step 3 (Deskripsi dataset maks 255 karakter) dan mengirim data awal. | `#button-registrasi-data-registrasikan-0`<br>`#button-dataset-open-confirm-submit` | Dataset diajukan ke Sekretariat dengan status "Menunggu Validasi". |
-| **#4** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/registrasi/data ➔ /dataset-form/review/[id]` | Sekretariat membuka form review. Pada baris isian Step 1, Sekretariat mengklik tombol Silang ✕ (Ditolak / Perlu Revisi). Di Step 3, tombol submit berubah menjadi "Kembalikan untuk Revisi" ➔ Diklik! | `button[title="Ditolak (Perlu Revisi)"] / ✕`<br>`textarea catatan tolak`<br>`button:has-text("Kembalikan untuk Revisi")` | Dataset dikembalikan ke Walidata dengan status "Perlu Revisi". |
-| **#5** | **Walidata Kemendagri**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/data ➔ form edit dataset` | Walidata membuka tombol Edit pada baris dataset yang perlu revisi, memperbaiki deskripsi teknis (maks 255 karakter), lanjut Step 2 & 3, lalu mengirim ulang registrasi. | `#button-registrasi-data-edit-0 / tombol Edit`<br>`textarea deskripsi (update catatan revisi)`<br>`#button-dataset-open-confirm-submit` | Dataset berhasil diperbarui dan status kembali menjadi "Menunggu Validasi". |
-| **#6** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/registrasi/data ➔ /dataset-form/review/[id]` | Sekretariat membuka form review ulang, menandai Ceklis ✓ (Setuju), dan menekan tombol "Setujui Dataset (Published)". | `button[title="Setuju"] / ✓`<br>`button:has-text("Setujui Dataset (Published)")`<br>`dialog konfirmasi persetujuan` | Dataset hasil revisi resmi disetujui dan berstatus "Published"! |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **#1** | **Pemohon (Kemendagri)** | `/perencanaan/kebutuhan-data` | Mengajukan usulan kebutuhan data baru untuk skenario revisi. | `#button-kebutuhan-ajukan`<br>`#button-kebutuhan-form-submit` | Usulan terbit dengan status **"Diajukan"**. |
+| **#2** | **Sekretariat SDI** | `/perencanaan/kebutuhan-data` | Menetapkan usulan menjadi **"Dapat Disediakan"**. | `#button-kebutuhan-detail-dapat-disediakan` | Status usulan menjadi **"Dapat Disediakan"**. |
+| **#3** | **Penyedia (BRIN)** | `/registrasi/data` ➔ `/dataset-form/baru/[id]` | Mengisi registrasi Step 1–3 dan mengirim registrasi awal. | `#button-registrasi-data-registrasikan-0`<br>`#button-dataset-confirm-submit` | Dataset berstatus **"Menunggu Validasi"**. |
+| **#4** | **Sekretariat SDI** | `/registrasi/data` ➔ `/dataset-form/review/[id]` | Menandai Step 1 **Ditolak (✕)**, mengisi catatan revisi, lalu klik **"Kembalikan untuk Revisi"** di Step 3. | `#button-dataset-step1-review-reject`<br>`#textarea-dataset-step1-review-note`<br>`#button-dataset-review-revision` | Dataset dikembalikan ke Penyedia dengan status **"Perlu Revisi"**. |
+| **#5** | **Penyedia (BRIN)** | `/registrasi/data` ➔ `/dataset-form/revisi/[id]` | Membuka form revisi, memperbarui deskripsi teknis, lalu mengirim ulang registrasi. | `#button-registrasi-data-revisi-0`<br>`#input-dataset-step1-deskripsi`<br>`#button-dataset-confirm-submit` | Dataset diperbarui dan status kembali menjadi **"Menunggu Validasi"**. |
+| **#6** | **Sekretariat SDI** | `/registrasi/data` ➔ `/dataset-form/review/[id]` | Menyetujui Step 1 (✓) dan menekan **"Setujui Dataset (Published)"**. | `#button-dataset-step1-review-approve`<br>`#button-dataset-review-approve` | Dataset hasil revisi resmi berstatus **"Published"**. |
 
 ---
 
 ### CASE-04: Case Registrasi Layanan SKDN & Verifikasi Portal SPLP
 - **Kategori**: Interoperabilitas & Pendaftaran Layanan
-- **Deskripsi**: Pendaftaran layanan interoperabilitas melalui katalog SKDN pada halaman registrasi layanan, simpan formulir, lalu beralih ke /splp untuk verifikasi data (Approval LID).
+- **Perintah**: `npm run check:layanan`
+- **Deskripsi**: Pendaftaran layanan interoperabilitas melalui katalog SKDN pada `/registrasi/layanan`, lalu verifikasi Approval LID di `/splp`.
 
 | Step | Aktor & Akun | Halaman / Rute | Aksi Pengujian | Elemen UI / Selector Kunci | Hasil yang Diharapkan (Expected Result) |
-|:---:|:---|:---|:---|:---|:---|
-| **#1** | **Walidata Kemendagri**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/layanan` | Walidata membuka halaman Registrasi Layanan Interoperabilitas. | `Rute /registrasi/layanan`<br>`Tabel Dataset Layanan` | Halaman registrasi layanan termuat dengan tombol "Tambah Layanan" berstatus disabled. |
-| **#2** | **Walidata Kemendagri**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/layanan` | Memilih dataset pada tabel (checklist) untuk mengaktifkan tombol header "Tambah Layanan", lalu mengkliknya. | `tbody input[type="checkbox"]`<br>`#button-layanan-tambah-header` | Tombol Tambah Layanan aktif, dan modal "Pilih Platform Layanan Interoperabilitas" terbuka. |
-| **#3** | **Walidata Kemendagri**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/layanan (Modal Dialog)` | Memilih opsi "Tambah di SKDN" (#button-layanan-platform-skdn) untuk membuka formulir layanan di katalog SKDN. | `#button-layanan-platform-skdn`<br>`div:has-text("Tambah di SKDN")` | Formulir input layanan SKDN terbuka pada modal/halaman katalog SDI. |
-| **#4** | **Walidata Kemendagri**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/layanan (Form SKDN)` | Mengisi data layanan: Nama Layanan REST API, Deskripsi Teknis (maks 255 karakter), Endpoint URL, dan URL Dokumentasi API, lalu klik "Simpan Layanan di SKDN". | `#input-layanan-form-nama`<br>`#input-layanan-form-deskripsi`<br>`#input-layanan-form-endpoint`<br>`#input-layanan-form-dokumentasi`<br>`#button-layanan-form-submit` | Formulir layanan SKDN berhasil tersimpan di katalog data SDI. |
-| **#5** | **Walidata Kemendagri / Admin SPLP**<br><small>`exchange@test.kemendagri.go.id`</small> | `/splp ➔ Tab Verifikasi Layanan` | Langsung berpindah ke rute /splp, membuka tab "Verifikasi Layanan", memverifikasi data layanan SKDN yang baru disimpan muncul di antrean, lalu klik "Approve LID". | `Rute /splp`<br>`#button-splp-tab-verifikasi`<br>`tbody tr:first-child button:has-text("Approve LID")` | Data layanan terverifikasi resmi pada portal SPLP dan berstatus Approval LID. |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **#1** | **Penyedia (BRIN)**<br><small>`walidata.de.produsen@yopmail.com`</small> | `/registrasi/layanan` | Membuka halaman Registrasi Layanan, klik tombol **Tambah Layanan** pada baris dataset, pilih **Tambah di SKDN**, isi Nama Layanan, Deskripsi, Format (`AdvanceDropdown`), Keamanan (`AdvanceDropdown`), URL Dokumentasi & Endpoint, lalu klik **Simpan Layanan di SKDN**. | `#button-layanan-aksi-tambah-0`<br>`#button-layanan-platform-skdn`<br>`#input-layanan-form-nama`<br>`#input-layanan-form-deskripsi`<br>`#input-layanan-form-format`<br>`#input-layanan-form-keamanan`<br>`#input-layanan-form-dokumentasi`<br>`#input-layanan-form-endpoint`<br>`#button-layanan-form-submit` | Layanan SKDN berhasil tersimpan pada katalog layanan SDI. |
+| **#2** | **Penyedia (BRIN)** | `/splp` ➔ Tab Verifikasi Layanan | Berpindah ke `/splp`, buka tab **Verifikasi Layanan**, lalu klik **Approve LID** pada layanan yang baru didaftarkan. | `#button-splp-tab-verifikasi`<br>`tbody tr:first-child button:has-text("Approve LID")` | Layanan terverifikasi dan berstatus **Approval LID**. |
 
 ---
 
-### CASE-05: Case Full E2E Kebutuhan Data s.d. Verifikasi Pengajuan Akses Data (LID)
-- **Kategori**: Siklus Hidup Lengkap Antarinstansi (A s.d. E)
-- **Deskripsi**: Alur komprehensif mulai dari pengajuan kebutuhan data oleh Kemensos, penetapan oleh Sekretariat, registrasi dataset & publish, registrasi layanan SKDN, permohonan akses data (LID), hingga verifikasi dan approval oleh Sekretariat SDI.
+### CASE-05: Case Full E2E Kebutuhan Data s.d. Pemberian Akses & Pengesahan BAST
+- **Kategori**: Siklus Hidup Lengkap Antarinstansi (Modul A s.d. E)
+- **Perintah**: `npm run check:pengajuan-akses`
+- **Deskripsi**: Alur end-to-end lengkap memanfaatkan *reusable browser session* per role (Kemendagri, Sekretariat SDI, BRIN).
 
 | Step | Aktor & Akun | Halaman / Rute | Aksi Pengujian | Elemen UI / Selector Kunci | Hasil yang Diharapkan (Expected Result) |
-|:---:|:---|:---|:---|:---|:---|
-| **#1** | **Pengusul Data (Kemensos)**<br><small>`exchange@test.kemensos.go.id`</small> | `/perencanaan/kebutuhan-data` | Login Kemensos & Mengajukan usulan kebutuhan data baru (Klasifikasi Terbatas) dengan instansi target Kemendagri. | `#button-kebutuhan-ajukan`<br>`#input-kebutuhan-form-nama-data`<br>`select target instansi KEMENDAGRI`<br>`#button-kebutuhan-form-submit` | Usulan baru tercatat di tabel Kebutuhan Data dengan status "Diajukan". |
-| **#2** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/perencanaan/kebutuhan-data` | Sekretariat membuka usulan dan menetapkan hasil evaluasi menjadi "Dapat Disediakan". | `button:has-text("Penetapan")`<br>`#input-kebutuhan-detail-catatan-review`<br>`#button-kebutuhan-detail-dapat-disediakan` | Status usulan kebutuhan data resmi berubah menjadi "Dapat Disediakan". |
-| **#3** | **Walidata Pengampu (Kemendagri)**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/data ➔ /dataset-form/baru/[id]` | Walidata mengisi registrasi dataset: Step 1 (Deskripsi maks 255 karakter, Klasifikasi: Terbatas, Dampak: Sedang, Tema, Frekuensi), Step 2 (Tambah Entitas), Step 3 (Tambah Kamus NIK) & Submit registrasi. | `#button-registrasi-data-registrasikan-0`<br>`button:has-text("Terbatas")`<br>`#button-dataset-next-step`<br>`#button-dataset-open-confirm-submit`<br>`checkbox persetujuan` | Dataset terdaftar dan status berubah menjadi "Menunggu Validasi". |
-| **#4** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/registrasi/data (atau /perencanaan/daftar-data) ➔ /dataset-form/review/[id]` | Sekretariat mereview form registrasi Step 1-3, meninjau kelengkapan metadata, lalu menyetujui dataset. | `#button-registrasi-data-review-0`<br>`button:has-text("Setujui Dataset (Published)")`<br>`dialog konfirmasi publish` | Dataset berhasil divalidasi dan resmi berstatus "Published". |
-| **#5** | **Walidata Pengampu (Kemendagri)**<br><small>`exchange@test.kemendagri.go.id`</small> | `/registrasi/layanan` | Mendaftarkan layanan interoperabilitas SKDN pada katalog data dengan mengisi form endpoint dan dokumentasi API. | `#button-layanan-tambah-header`<br>`#button-layanan-platform-skdn`<br>`#input-layanan-form-nama`<br>`#button-layanan-form-submit` | Layanan SKDN berhasil tersimpan di katalog layanan interoperabilitas SDI. |
-| **#6** | **Pengusul Data (Kemensos)**<br><small>`exchange@test.kemensos.go.id`</small> | `/pengajuan-akses/tambah ➔ /pengajuan-akses` | Mengajukan permohonan akses data (LID): pilih Data Terbatas, peran Produsen Data, isi Nama Sistem & Layanan yang Diminta, pilih Dataset dari Katalog, isi Tujuan & Dasar Kewenangan, pilih Rentang Tanggal Akses, unggah Surat Permohonan (.pdf), lalu klik "Kirim Permohonan & Generate BAST" hingga tercatat di Daftar Pengajuan (/pengajuan-akses). | `#button-pengajuan-form-type-terbatas`<br>`#input-pengajuan-form-nama-sistem`<br>`#input-pengajuan-form-layanan-diminta`<br>`#button-pengajuan-form-dataset-trigger`<br>`#textarea-pengajuan-form-tujuan`<br>`#textarea-pengajuan-form-dasar-kewenangan`<br>`#button-pengajuan-form-date-range-trigger`<br>`#dokumen-pendukung-file-input`<br>`#button-pengajuan-form-submit` | Permohonan akses data berhasil dibuat (HTTP 201 Created, BAST-DRAFT terbit) dan tampil di tabel Daftar Pengajuan (/pengajuan-akses). |
-| **#7** | **Sekretariat SDI**<br><small>`Mkalmunawar@gmail.com`</small> | `/pemberian-akses (Verifikasi Pengajuan)` | Sekretariat SDI membuka /pemberian-akses, mengklik tombol Verifikasi Kelayakan (#button-pemberian-akses-verifikasi-0), mengisi catatan verifikator (#textarea-verifikasi-catatan), dan mengklik "Setujui • Teruskan ke Produsen" (#button-verifikasi-setujui). | `#button-pemberian-akses-verifikasi-0`<br>`#textarea-verifikasi-catatan`<br>`#button-verifikasi-setujui` | Status Verifikasi SDI berubah menjadi "Layak (Disetujui SDI)" dan diteruskan ke antrean Produsen Data. |
-| **#8** | **Produsen Data (Kemendagri) & Walidata Pemohon**<br><small>`exchange@test.kemendagri.go.id (Role: PRODUSEN DATA (DE))`</small> | `/pemberian-akses (Persetujuan & Tanda Tangan BAST)` | Login dengan akun Produsen Data Kemendagri (Role: PRODUSEN DATA (DE)), buka /pemberian-akses, klik tombol Persetujuan Akhir (#button-pemberian-akses-persetujuan-0), isi catatan (#textarea-persetujuan-catatan), unggah berkas Tanda Tangan Produsen Data (#persetujuan-ttd-produsen-file-input), lalu klik "Setujui & Terbitkan Kredensial BAST" (#button-persetujuan-setujui) serta lengkapi tanda tangan pemohon. | `#button-pemberian-akses-persetujuan-0`<br>`#textarea-persetujuan-catatan`<br>`#persetujuan-ttd-produsen-file-input`<br>`#button-persetujuan-setujui`<br>`#button-pemberian-akses-detail-0` | Tanda Tangan Produsen Data berstatus "Sudah Ditandatangani", Status Produsen menjadi "Disetujui Produsen (2/2 Tanda Tangan Selesai)", dan BAST resmi diterbitkan. |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **#1** | **Pemohon (Kemendagri)** | `/perencanaan/kebutuhan-data` | Ajukan usulan kebutuhan data baru ke BRIN. | `#button-kebutuhan-ajukan`<br>`#button-kebutuhan-form-instansi-trigger`<br>`#button-kebutuhan-form-submit` | Usulan tercatat dengan status **"Diajukan"**. |
+| **#2** | **Sekretariat SDI** | `/perencanaan/kebutuhan-data` | Penetapan usulan menjadi **"Dapat Disediakan"**. | `#button-kebutuhan-detail-0`<br>`#button-kebutuhan-detail-dapat-disediakan` | Status berubah menjadi **"Dapat Disediakan"**. |
+| **#3** | **Penyedia (BRIN)** | `/registrasi/data` ➔ `/dataset-form/baru/[id]` | Registrasi Dataset Step 1–3 (`Terbatas`) & kirim. | `#button-registrasi-data-registrasikan-0`<br>`#button-dataset-confirm-submit` | Dataset berstatus **"Menunggu Validasi"**. |
+| **#4** | **Sekretariat SDI** | `/registrasi/data` ➔ `/dataset-form/review/[id]` | Review Step 1–3 & publish dataset. | `#button-registrasi-data-review-0`<br>`#button-dataset-review-approve` | Dataset berstatus **"Published"**. |
+| **#5** | **Penyedia (BRIN)** | `/registrasi/layanan` ➔ `/splp` | Tambah layanan SKDN & Approve LID di `/splp`. | `#button-layanan-aksi-tambah-0`<br>`#button-layanan-platform-skdn`<br>`#button-layanan-form-submit` | Layanan SKDN aktif & siap diajukan aksesnya. |
+| **#6** | **Pemohon (BRIN)** | `/jelajah-data` ➔ `/jelajah-data/[id]` ➔ `/pengajuan-akses/tambah/[id]?serviceId=...` ➔ `/pengajuan-akses` | **Via Jelajah Data / Layanan Data**: Cari dataset, buka detail, klik **Ajukan Permohonan Akses LID** agar redirect otomatis mengisi & mengunci **Dataset** dan **Layanan yang Diminta**.<br>**Step 1**: Pilih Peran, Level Dataset, Nama Sistem, isi Tujuan, Dasar Kewenangan, Granularitas, Rentang Tanggal, Frekuensi, unggah PDF.<br>**Step 2**: Klik Finalisasi, unggah TTD Pemohon (tab Non BSRE), lalu kirim permohonan. | `#input-jelajah-search`<br>`#button-jelajah-card-detail-0`<br>`#button-jelajah-layanan-ajukan-akses-0`<br>`#button-pengajuan-form-peran-1`<br>`#button-pengajuan-form-level-0`<br>`#input-pengajuan-form-nama-sistem`<br>`#textarea-pengajuan-form-tujuan`<br>`#textarea-pengajuan-form-dasar-kewenangan`<br>`#button-pengajuan-form-date-range-trigger`<br>`#dokumen-pendukung-file-input`<br>`#button-pengajuan-form-next-step`<br>`#pengajuan-ttd-pemohon-file-input`<br>`#button-pengajuan-form-submit` | Permohonan akses (`POST /api/v1/lid-access-requests`) dan TTD Pemohon (`POST .../signature`) berhasil disimpan, lalu tampil di `/pengajuan-akses`. |
+| **#7** | **Sekretariat SDI** | `/pemberian-akses` | Klik Verifikasi Kelayakan, isi catatan verifikator, lalu klik **Setujui • Teruskan ke Produsen**. | `#button-pemberian-akses-verifikasi-0`<br>`#textarea-verifikasi-catatan`<br>`#button-verifikasi-setujui` | Status Verifikasi SDI menjadi **"Layak (Disetujui SDI)"** dan diteruskan ke antrean Penyedia. |
+| **#8** | **Penyedia (BRIN)** | `/pemberian-akses` | Klik Persetujuan Akhir, isi catatan, unggah TTD Produsen Data (Non BSRE), klik **Setujui & Terbitkan Kredensial BAST**, lalu verifikasi di Modal Rincian. | `#button-pemberian-akses-persetujuan-0`<br>`#textarea-persetujuan-catatan`<br>`#persetujuan-ttd-produsen-file-input`<br>`#button-persetujuan-setujui`<br>`#button-pemberian-akses-detail-0` | Tanda Tangan Produsen Data berstatus **"Sudah Ditandatangani"** (2/2 Tanda Tangan Selesai) dan BAST resmi diterbitkan. |
 
 ---
 
-## 🚀 CARA MENJALANKAN PENGUJIAN (BAGI TIM QA)
-
-### 1. Menjalankan via Terminal Interaktif:
-```bash
-npm start
-```
-Pilih menu case yang ingin diuji:
-- **1. Case Data Terbatas**
-- **2. Case Data Tertutup**
-- **3. Case Revisi Registrasi Data (Review Tolak ✕ ➔ Edit ➔ Setuju ✓ Published)**
-- **4. Case Tambah Layanan SKDN & Verifikasi di /splp**
-- **5. Jalankan Semua Case Sekaligus (All Cases)**
-
-### 2. Menjalankan Per Kasus Spesifik Secara Langsung:
-```bash
-npm run check:terbatas   # Uji Case 1: Data Terbatas
-npm run check:tertutup   # Uji Case 2: Data Tertutup
-npm run check:revisi     # Uji Case 3: Revisi Registrasi Data
-npm run check:layanan    # Uji Case 4: Layanan SKDN & SPLP
-npm run check:all        # Uji Semua Case
-```
-
-### 3. Membuka Dashboard Laporan HTML Interaktif:
-```bash
-npm run report:web
-# atau buka langsung file: reports/dashboard.html
+## 📊 OUTPUT PELAPORAN OTOMATIS
+Setiap eksekusi otomatis membuat folder terstruktur di:
+```text
+reports/
+├── dashboard.html                          # Dashboard utama (run terbaru + riwayat run)
+└── runs/
+    └── <CASE>_<YYYY-MM-DD>_<HH-mm-ss>/
+        ├── report.html                     # Laporan HTML interaktif + screenshot lightbox
+        ├── report.docx                     # Dokumen Word siap serah QA
+        ├── report.md                       # Ringkasan Markdown
+        ├── report.json                     # Data mentah terstruktur
+        └── screenshots/                    # Evidence PNG setiap checkpoint
 ```

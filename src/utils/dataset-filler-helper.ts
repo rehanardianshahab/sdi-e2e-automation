@@ -2,31 +2,15 @@ import { Page } from 'playwright';
 import { KemenporaEntity, KemenporaKamusElement } from '../generators/kemenpora-mtn-data.js';
 import { assertNoValidationErrors } from './page-error-guard.js';
 import { StepLogger, ModuleCode } from './step-logger.js';
+import { selectAdvanceDropdown } from './id-helper.js';
 
 /**
- * Helper untuk memilih item dropdown Radix UI secara aman dan presisi
+ * Helper untuk memilih item dropdown AdvanceDropdown / Radix UI secara aman dan presisi
  */
 export async function selectRadixItem(page: Page, trigger: any, targetVal: string) {
   if (!targetVal) return;
   try {
-    const currentVal = (await trigger.innerText().catch(() => '')).trim();
-    if (currentVal.toLowerCase() === targetVal.toLowerCase()) return;
-    await trigger.click();
-    await page.waitForTimeout(300);
-    const exactOpt = page.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${targetVal}\\s*$`, 'i') }).first();
-    if (await exactOpt.isVisible({ timeout: 1500 }).catch(() => false)) {
-      await exactOpt.click();
-      await page.waitForTimeout(200);
-    } else {
-      const partOpt = page.locator(`[role="option"]:has-text("${targetVal}")`).first();
-      if (await partOpt.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await partOpt.click();
-        await page.waitForTimeout(200);
-      } else {
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(150);
-      }
-    }
+    await selectAdvanceDropdown(page, trigger, targetVal, { fallbackFirst: true });
   } catch {
     await page.keyboard.press('Escape').catch(() => {});
   }

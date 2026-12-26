@@ -16,17 +16,23 @@ export default defineConfig({
     ['list']
   ],
   use: {
-    baseURL: process.env.BASE_URL || 'https://fe-staging.data.go.id',
+    baseURL: process.env.BASE_URL || 'https://portal-frontend.sdi.work.gd',
     trace: 'on-first-retry',
     screenshot: 'on',
     video: 'on-first-retry',
     headless: process.env.HEADLESS === 'true',
-    viewport: { width: 1440, height: 900 }
+    viewport: process.env.HEADLESS === 'true' ? { width: 1920, height: 1080 } : null,
+    launchOptions: {
+      args: ['--start-maximized']
+    }
   },
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: process.env.HEADLESS === 'true' ? { width: 1920, height: 1080 } : null
+      },
     },
   ],
 });

@@ -9,6 +9,7 @@ import {
 import { SdiAutomationPayload } from '../schemas/sdi-e2e.schema.js';
 import { FALLBACK_FAKE_DATA } from '../generators/fallback-fake-data.js';
 import { resolveInstansiContext } from './instansi-helper.js';
+import { BASE_URL } from '../config/env.js';
 
 export interface PopupDismissResult {
   dismissed: boolean;
@@ -185,8 +186,8 @@ export async function safeDismissUnexpectedPopups(
         const returnTarget = expectedUrlOrPath
           ? (expectedUrlOrPath.startsWith('http')
               ? expectedUrlOrPath
-              : `${(process.env.BASE_URL || 'https://fe-staging.data.go.id').replace(/\/$/, '')}/${expectedUrlOrPath.replace(/^\//, '')}`)
-          : `${(process.env.BASE_URL || 'https://fe-staging.data.go.id').replace(/\/$/, '')}/dashboard`;
+              : `${BASE_URL}/${expectedUrlOrPath.replace(/^\//, '')}`)
+          : `${BASE_URL}/dashboard`;
 
         if (logger) {
           const navBackIdx = logger.logProgress(
@@ -204,7 +205,7 @@ export async function safeDismissUnexpectedPopups(
         const cleanPath = expectedUrlOrPath.replace(/^\//, '');
         const fullExpected = expectedUrlOrPath.startsWith('http')
           ? expectedUrlOrPath
-          : `${(process.env.BASE_URL || 'https://fe-staging.data.go.id').replace(/\/$/, '')}/${cleanPath}`;
+          : `${BASE_URL}/${cleanPath}`;
 
         if (!urlAfter.includes(expectedUrlOrPath)) {
           if (logger) {

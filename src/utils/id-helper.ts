@@ -1,6 +1,8 @@
-import { Page } from 'playwright';
+import { Page, Locator } from 'playwright';
 import { StepLogger, ModuleCode } from './step-logger.js';
 import { safeDismissUnexpectedPopups, safeNavigate } from './page-error-guard.js';
+import { BASE_URL, PLAYWRIGHT_RUNTIME } from '../config/env.js';
+import { humanFillLocator, moveMouseToLocator, visualPause } from './visual-cursor.js';
 
 /**
  * Mendeteksi popup/modal tak terduga (misal warning, info, promo, session dialog)
@@ -33,10 +35,9 @@ export async function ensureCorrectPage(
   const isMatch = currentUrl.includes(expectedPathOrUrl);
 
   if (!isMatch) {
-    const baseUrl = (process.env.BASE_URL || 'https://fe-staging.data.go.id').replace(/\/$/, '');
     const fullTarget = expectedPathOrUrl.startsWith('http')
       ? expectedPathOrUrl
-      : `${baseUrl}${expectedPathOrUrl.startsWith('/') ? '' : '/'}${expectedPathOrUrl}`;
+      : `${BASE_URL}${expectedPathOrUrl.startsWith('/') ? '' : '/'}${expectedPathOrUrl}`;
 
     if (logger) {
       await safeNavigate(page, fullTarget, logger, moduleCode, {
@@ -73,7 +74,7 @@ function sanitizeInputValue(label: string, value: string): string {
   return value.length > 120 ? `${value.slice(0, 117)}...` : value;
 }
 
-const DEFAULT_ACTION_TIMEOUT_MS = Number(process.env.ACTION_TIMEOUT_MS || 65000);
+const DEFAULT_ACTION_TIMEOUT_MS = PLAYWRIGHT_RUNTIME.actionTimeoutMs;
 
 export async function fillById(
   page: Page,
@@ -102,7 +103,7 @@ export async function fillById(
   const locator = page.locator(selector).first();
   await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
   await locator.scrollIntoViewIfNeeded().catch(() => {});
-  await locator.fill(value);
+  await humanFillLocator(page, locator, value, fieldLabel);
 
   await logger.markSuccessWithCapture(
     page,
@@ -139,6 +140,7 @@ export async function clickById(
   const locator = page.locator(selector).first();
   await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
   await locator.scrollIntoViewIfNeeded().catch(() => {});
+  await moveMouseToLocator(page, locator, `🖱️ Klik: ${actionLabel}`);
   await logger.captureStep(page, stepIndex, locator);
 
   try {
@@ -214,7 +216,7 @@ export async function fillLocatorWithLog(
     `Mengisi ${fallbackLabel}`,
     { fieldLabel: fallbackLabel, inputValue: sanitizeInputValue(fallbackLabel, value) }
   );
-  await locator.fill(value);
+  await humanFillLocator(page, locator, value, fallbackLabel);
   await logger.markSuccessWithCapture(
     page,
     stepIndex,
@@ -238,6 +240,7 @@ export async function clickLocatorWithLog(
 ) {
   await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
   await locator.scrollIntoViewIfNeeded().catch(() => {});
+  await moveMouseToLocator(page, locator, `🖱️ Klik: ${fallbackLabel}`);
   const stepIndex = logger.logProgress(
     moduleCode,
     'CLICK_BUTTON',
@@ -247,30 +250,224 @@ export async function clickLocatorWithLog(
   );
   await logger.captureStep(page, stepIndex, locator);
   await locator.click(clickOptions);
+  await visualPause(page, 0.7);
   logger.markSuccess(stepIndex, `Berhasil diklik ➔ Lanjut`);
 }
 
+export interface AdvanceDropdownSelectOptions {
+  /** Search query opsional jika AdvanceDropdown memiliki input pencarian */
+  searchText?: string;
+  /** Jika true, pilih opsi pertama yang tersedia apabila target text tidak ditemukan */
+  fallbackFirst?: boolean;
+  /** Index opsi (0-based) jika memilih berdasarkan posisi */
+  index?: number;
+  /** Timeout menunggu trigger & opsi */
+  timeoutMs?: number;
+  /** Label untuk logging */
+  fieldLabel?: string;
+  logger?: StepLogger;
+  moduleCode?: ModuleCode;
+}
+
 /**
- * Memilih opsi dropdown <select> menggunakan Playwright Locator sekaligus mencatat
- * langkah beserta nama label DOM dan screenshot ke StepLogger.
+ * Helper universal untuk memilih opsi pada komponen <AdvanceDropdown> (Radix Popover combobox),
+ * Radix <Select>, maupun native HTML <select>.
+ * Mengembalikan teks opsi yang terpilih, atau string kosong jika gagal/kosong.
+ */
+export async function selectAdvanceDropdown(
+  page: Page,
+  triggerOrSelector: string | Locator,
+  targetText?: string,
+  options: AdvanceDropdownSelectOptions = {}
+): Promise<string> {
+  const timeoutMs = options.timeoutMs ?? 12000;
+  const fallbackFirst = options.fallbackFirst ?? true;
+  const trigger =
+    typeof triggerOrSelector === 'string'
+      ? page.locator(normalizeSelector(triggerOrSelector)).first()
+      : triggerOrSelector;
+
+  await trigger.waitFor({ state: 'visible', timeout: timeoutMs });
+  await trigger.scrollIntoViewIfNeeded().catch(() => {});
+
+  const tagName = await trigger.evaluate((el) => el.tagName.toLowerCase()).catch(() => 'button');
+
+  // 1. Fallback Native <select>
+  if (tagName === 'select') {
+    if (targetText) {
+      await trigger
+        .selectOption({ label: targetText })
+        .catch(() => trigger.selectOption({ value: targetText }))
+        .catch(() => trigger.selectOption({ index: options.index ?? 1 }));
+    } else if (options.index !== undefined) {
+      await trigger.selectOption({ index: options.index });
+    }
+    await trigger.dispatchEvent('change').catch(() => {});
+    const val = await trigger.inputValue().catch(() => targetText || '');
+    return val;
+  }
+
+  // 2. Cek apakah AdvanceDropdown sedang disabled
+  const isDisabled = await trigger.isDisabled().catch(() => false);
+  if (isDisabled) {
+    return '';
+  }
+
+  // Cek jika nilai target sudah terpilih saat ini
+  const currentText = (await trigger.innerText().catch(() => '')).trim();
+  if (
+    targetText &&
+    currentText &&
+    currentText.toLowerCase() === targetText.trim().toLowerCase()
+  ) {
+    return currentText;
+  }
+
+  // Ambil id trigger untuk mencari input search spesifik (`#${id}-search`) & opsi (`#${id}-option-...`)
+  const triggerId = (await trigger.getAttribute('id').catch(() => '')) || '';
+
+  // Buka popover
+  await moveMouseToLocator(page, trigger, `📋 Pilih: ${options.fieldLabel || triggerId || 'Dropdown'}`);
+  await trigger.click();
+
+  // Tunggu listbox / opsi muncul (atau loading selesai)
+  const searchSelector = triggerId
+    ? `#${triggerId}-search`
+    : '[data-radix-popper-content-wrapper] input[type="text"], [role="dialog"] input[placeholder*="Cari" i]';
+  const searchInput = page.locator(searchSelector).first();
+  const hasSearch = await searchInput
+    .waitFor({ state: 'visible', timeout: 1200 })
+    .then(() => true)
+    .catch(() => false);
+
+  const queryToType = options.searchText ?? targetText;
+  if (hasSearch && queryToType) {
+    await searchInput.fill('');
+    await searchInput.fill(queryToType);
+    await page.waitForTimeout(350);
+  }
+
+  // Scope opsi: prioritaskan option milik triggerId ini jika ada, lalu fallback ke [role="option"] yang visible
+  const optionLocator = triggerId
+    ? page.locator(`[id^="${triggerId}-option-"], [role="listbox"] [role="option"]`)
+    : page.locator('[role="listbox"] [role="option"], [role="option"]');
+
+  // Tunggu minimal 1 opsi visible
+  const hasAnyOption = await optionLocator
+    .first()
+    .waitFor({ state: 'visible', timeout: Math.min(timeoutMs, 6000) })
+    .then(() => true)
+    .catch(() => false);
+
+  if (!hasAnyOption && hasSearch && queryToType) {
+    // Bersihkan search jika tidak ada hasil dan fallbackFirst diizinkan
+    if (fallbackFirst) {
+      await searchInput.fill('');
+      await page.waitForTimeout(350);
+    }
+  }
+
+  let pickedText = '';
+
+  if (targetText) {
+    const escaped = targetText.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exactMatch = optionLocator.filter({ hasText: new RegExp(`^\\s*${escaped}\\s*$`, 'i') }).first();
+    const partialMatch = optionLocator.filter({ hasText: new RegExp(escaped, 'i') }).first();
+
+    if (await exactMatch.isVisible({ timeout: 1200 }).catch(() => false)) {
+      pickedText = (await exactMatch.innerText().catch(() => targetText)).trim();
+      await exactMatch.scrollIntoViewIfNeeded().catch(() => {});
+      await moveMouseToLocator(page, exactMatch, `📋 Pilih: ${pickedText.slice(0, 40)}`);
+      await exactMatch.click();
+    } else if (await partialMatch.isVisible({ timeout: 1200 }).catch(() => false)) {
+      pickedText = (await partialMatch.innerText().catch(() => targetText)).trim();
+      await partialMatch.scrollIntoViewIfNeeded().catch(() => {});
+      await moveMouseToLocator(page, partialMatch, `📋 Pilih: ${pickedText.slice(0, 40)}`);
+      await partialMatch.click();
+    } else if (fallbackFirst) {
+      const idx = options.index ?? 0;
+      const fallbackOpt = optionLocator.nth(idx);
+      if (await fallbackOpt.isVisible({ timeout: 1500 }).catch(() => false)) {
+        pickedText = (await fallbackOpt.innerText().catch(() => '')).trim();
+        await moveMouseToLocator(page, fallbackOpt, `📋 Pilih: ${pickedText.slice(0, 40)}`);
+        await fallbackOpt.click();
+      } else {
+        const firstOpt = optionLocator.first();
+        if (await firstOpt.isVisible({ timeout: 1000 }).catch(() => false)) {
+          pickedText = (await firstOpt.innerText().catch(() => '')).trim();
+          await moveMouseToLocator(page, firstOpt, `📋 Pilih: ${pickedText.slice(0, 40)}`);
+          await firstOpt.click();
+        }
+      }
+    }
+  } else {
+    const idx = options.index ?? 0;
+    const targetOpt = optionLocator.nth(idx);
+    if (await targetOpt.isVisible({ timeout: 2500 }).catch(() => false)) {
+      pickedText = (await targetOpt.innerText().catch(() => '')).trim();
+      await targetOpt.scrollIntoViewIfNeeded().catch(() => {});
+      await moveMouseToLocator(page, targetOpt, `📋 Pilih: ${pickedText.slice(0, 40)}`);
+      await targetOpt.click();
+    } else {
+      const firstOpt = optionLocator.first();
+      if (await firstOpt.isVisible({ timeout: 1500 }).catch(() => false)) {
+        pickedText = (await firstOpt.innerText().catch(() => '')).trim();
+        await moveMouseToLocator(page, firstOpt, `📋 Pilih: ${pickedText.slice(0, 40)}`);
+        await firstOpt.click();
+      }
+    }
+  }
+
+  if (pickedText) {
+    await visualPause(page, 0.7);
+  }
+
+  // Pastikan popover tertutup jika gagal memilih
+  if (!pickedText) {
+    await page.keyboard.press('Escape').catch(() => {});
+  }
+
+  if (options.logger && pickedText) {
+    const stepIdx = options.logger.logProgress(
+      options.moduleCode || 'C',
+      'SELECT_OPTION',
+      typeof triggerOrSelector === 'string' ? triggerOrSelector : `#${triggerId || 'dropdown'}`,
+      `Pilih "${pickedText}" di ${options.fieldLabel || triggerId || 'Dropdown'}`,
+      { fieldLabel: options.fieldLabel || triggerId, inputValue: pickedText }
+    );
+    await options.logger.markSuccessWithCapture(
+      page,
+      stepIdx,
+      `"${pickedText.slice(0, 30)}" terpilih`,
+      trigger
+    );
+  }
+
+  return pickedText;
+}
+
+/**
+ * Memilih opsi dropdown (<select> native maupun <AdvanceDropdown>) menggunakan Playwright Locator
+ * sekaligus mencatat langkah beserta nama label DOM dan screenshot ke StepLogger.
  */
 export async function selectLocatorWithLog(
   page: Page,
   logger: StepLogger,
   moduleCode: ModuleCode,
-  locator: import('playwright').Locator,
-  option: Parameters<import('playwright').Locator['selectOption']>[0],
+  locator: Locator,
+  option: Parameters<Locator['selectOption']>[0],
   fallbackLabel: string,
   selectorHint?: string
 ) {
   await locator.waitFor({ state: 'visible', timeout: DEFAULT_ACTION_TIMEOUT_MS });
   await locator.scrollIntoViewIfNeeded().catch(() => {});
-  const optDisplay =
+
+  const optObj =
     typeof option === 'string'
-      ? option
-      : (option as { label?: string; value?: string; index?: number }).label ??
-        (option as { value?: string }).value ??
-        `index:${(option as { index?: number }).index ?? 0}`;
+      ? { label: option }
+      : (option as { label?: string; value?: string; index?: number });
+  const optDisplay = optObj.label ?? optObj.value ?? `index:${optObj.index ?? 0}`;
+
   const stepIndex = logger.logProgress(
     moduleCode,
     'SELECT_OPTION',
@@ -278,8 +475,21 @@ export async function selectLocatorWithLog(
     `Pilih "${optDisplay}" di ${fallbackLabel}`,
     { fieldLabel: fallbackLabel, inputValue: String(optDisplay) }
   );
-  await locator.selectOption(option);
-  await locator.dispatchEvent('change').catch(() => {});
+
+  const tagName = await locator.evaluate((el) => el.tagName.toLowerCase()).catch(() => 'button');
+  if (tagName === 'select') {
+    await locator.selectOption(option);
+    await locator.dispatchEvent('change').catch(() => {});
+  } else {
+    const picked = await selectAdvanceDropdown(page, locator, optObj.label ?? optObj.value, {
+      index: optObj.index,
+      fallbackFirst: true
+    });
+    if (!picked) {
+      throw new Error(`Opsi "${optDisplay}" tidak ditemukan pada dropdown ${fallbackLabel}`);
+    }
+  }
+
   await logger.markSuccessWithCapture(
     page,
     stepIndex,

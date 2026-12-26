@@ -2,8 +2,7 @@ import { Page } from 'playwright';
 import { StepLogger, ModuleCode } from '../utils/step-logger.js';
 import { safeNavigate, safeDismissUnexpectedPopups } from '../utils/page-error-guard.js';
 import { fillLocatorWithLog, clickLocatorWithLog } from '../utils/id-helper.js';
-
-const BASE_URL = (process.env.BASE_URL || 'https://fe-staging.data.go.id').replace(/\/$/, '');
+import { BASE_URL } from '../config/env.js';
 
 export interface LoginCredentials {
   username: string;
@@ -150,18 +149,17 @@ export async function performLogin(
   await page.waitForTimeout(500);
 
   // 4. SUBMIT FORM LOGIN
-  const loginBtnLoc = page.locator('button[type="submit"]:has-text("Login")').first();
+  const loginBtnLoc = page.locator('button[type="submit"]:has-text("Login"), button[type="submit"]:has-text("Masuk")').first();
   await clickLocatorWithLog(page, logger, moduleCode, loginBtnLoc, 'Login', undefined, 'button[type="submit"]');
-  await page.waitForTimeout(2000);
 
-  // 5. SCROLL TERMS & KETENTUAN JIKA MUNCUL LALU KLIK CONTINUE
-  const termsDialog = page.locator('[role="dialog"]');
-  const hasTermsDialog = await termsDialog
-    .first()
-    .waitFor({ state: 'visible', timeout: 6000 })
-    .then(() => true)
-    .catch(() => false);
-  if (hasTermsDialog) {
+  // 5. SCROLL TERMS & KETENTUAN JIKA MUNCUL LALU KLIK CONTINUE (race dengan redirect login)
+  const termsDialog = page.locator('[role="dialog"]').first();
+  const outcome = await Promise.race([
+    page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 25000 }).then(() => 'redirected' as const),
+    termsDialog.waitFor({ state: 'visible', timeout: 25000 }).then(() => 'terms' as const)
+  ]).catch(() => 'timeout' as const);
+
+  if (outcome === 'terms') {
     console.log('[performLogin] Terms dialog terdeteksi ➔ Menggulir dokumen ketentuan...');
     await page.evaluate(() => {
       const d = document.querySelector('[role="dialog"]');
@@ -170,21 +168,21 @@ export async function performLogin(
         ps[ps.length - 1].scrollIntoView();
       }
     }).catch(() => {});
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(400);
 
-    const continueBtn = page.locator('[role="dialog"] button:has-text("Continue")').first();
-    if (await continueBtn.isVisible().catch(() => false)) {
+    const continueBtn = page.locator('[role="dialog"] button:has-text("Continue"), [role="dialog"] button:has-text("Lanjutkan")').first();
+    if (await continueBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
       console.log('[performLogin] Mengklik tombol Continue...');
       await continueBtn.click().catch(async () => {
         await continueBtn.click({ force: true });
       });
-      await page.waitForTimeout(4000);
     }
+    await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20000 }).catch(() => {});
   }
 
-  // 6. TUNGGU REDIRECT KELUAR DARI HALAMAN LOGIN
-  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20000 }).catch(() => {});
-  await page.waitForTimeout(1500);
+  // 6. TUNGGU HALAMAN STABIL PASCA REDIRECT
+  await page.waitForLoadState('domcontentloaded').catch(() => {});
+  await page.waitForTimeout(600);
 
   // 7. JIKA MASIH DI HALAMAN LOGIN, CEK APAKAH MUNCUL PESAN KESALAHAN FORM LOGIN
   if (page.url().includes('/login')) {

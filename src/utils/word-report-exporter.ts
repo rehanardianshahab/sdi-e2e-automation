@@ -44,6 +44,8 @@ export interface WordModuleSummary {
 
 export interface WordReportData {
   runId?: string;
+  baseUrl?: string;
+  accountsSummary?: string;
   executionDate: string;
   executionTime: string;
   selectedSequence: string[];
@@ -189,6 +191,26 @@ export async function exportReportToWord(
             makeCell(`${reportData.executionDate} (${reportData.executionTime})`, { widthPct: 70 })
           ]
         }),
+        ...(reportData.baseUrl
+          ? [
+              new TableRow({
+                children: [
+                  makeCell('Target URL', { bold: true, fill: 'F1F5F9', widthPct: 30 }),
+                  makeCell(reportData.baseUrl, { widthPct: 70 })
+                ]
+              })
+            ]
+          : []),
+        ...(reportData.accountsSummary
+          ? [
+              new TableRow({
+                children: [
+                  makeCell('Akun Pengujian', { bold: true, fill: 'F1F5F9', widthPct: 30 }),
+                  makeCell(reportData.accountsSummary, { widthPct: 70 })
+                ]
+              })
+            ]
+          : []),
         new TableRow({
           children: [
             makeCell('Urutan Case / Modul', { bold: true, fill: 'F1F5F9', widthPct: 30 }),

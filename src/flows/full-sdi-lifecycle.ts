@@ -8,12 +8,12 @@ import {
   clickById,
   ensureCorrectPage,
   dismissUnexpectedPopups,
+  selectAdvanceDropdown,
 } from "../utils/id-helper.js";
 import { safeNavigate, sanitizePayload } from "../utils/page-error-guard.js";
 import { resolveInstansiContext, selectStrictInstansi } from "../utils/instansi-helper.js";
 import { fillDatasetRegistrationFromExcelPayload } from "../generators/kemenpora-excel-loader.js";
-
-const BASE_URL = (process.env.BASE_URL || "https://fe-staging.data.go.id").replace(/\/$/, "");
+import { ACCOUNTS, BASE_URL } from "../config/env.js";
 
 /**
  * MODUL A: Pengajuan Kebutuhan Data (Perencanaan)
@@ -24,9 +24,7 @@ export async function runModuleA(
   payload: SdiAutomationPayload,
   logger: StepLogger,
 ) {
-  const loggedInEmail =
-    process.env.USER_PENGUSUL_USERNAME ||
-    "exchange@test.kemendagri.go.id";
+  const loggedInEmail = ACCOUNTS.pemohon.username;
   const instansiCtx = resolveInstansiContext(loggedInEmail);
   const safePayload = sanitizePayload(payload, loggedInEmail);
   const kbt = safePayload.kebutuhanData;
@@ -68,16 +66,27 @@ export async function runModuleA(
     await page.waitForTimeout(300);
   }
 
-  const produsenInput = page.locator("#input-kebutuhan-form-produsen-data");
-  if (await produsenInput.isVisible()) {
-    await fillById(
-      page,
-      logger,
-      mod,
-      "#input-kebutuhan-form-produsen-data",
-      instansiCtx.targetProdusenData || kbt.produsenData,
-      `Produsen Data (${instansiCtx.targetInstansi})`,
-    );
+  const produsenInput = page.locator("#input-kebutuhan-form-produsen-data").first();
+  if (await produsenInput.isVisible({ timeout: 1500 }).catch(() => false)) {
+    const tag = await produsenInput.evaluate((el) => el.tagName.toLowerCase()).catch(() => "button");
+    if (tag === "input" || tag === "textarea") {
+      await fillById(
+        page,
+        logger,
+        mod,
+        "#input-kebutuhan-form-produsen-data",
+        instansiCtx.targetProdusenData || kbt.produsenData,
+        `Produsen Data (${instansiCtx.targetInstansi})`,
+      );
+    } else if (!(await produsenInput.isDisabled().catch(() => true))) {
+      await selectAdvanceDropdown(page, produsenInput, undefined, {
+        index: 0,
+        fallbackFirst: true,
+        fieldLabel: "Produsen Data",
+        logger,
+        moduleCode: mod,
+      }).catch(() => {});
+    }
   }
 
   const walidataInput = page.locator("#input-kebutuhan-form-walidata");
@@ -331,56 +340,53 @@ export async function runModuleE(
   await ensureCorrectPage(page, "/pengajuan-akses/tambah", logger, mod);
   logger.markSuccess(stepNav, "Halaman Pengajuan Akses termuat");
 
-  const typeBtn = page
-    .locator(
-      '#button-pengajuan-form-type-terbatas, button:has-text("Terbatas")',
-    )
-    .first();
-  if (await typeBtn.isVisible()) await typeBtn.click();
-
   const peranBtn = page.locator("#button-pengajuan-form-peran-1, #button-pengajuan-form-peran-0").first();
-  if (await peranBtn.isVisible()) await peranBtn.click();
-
-  const sistemInput = page.locator("#input-pengajuan-form-nama-sistem");
-  if (await sistemInput.isVisible()) {
-    await fillById(
-      page,
-      logger,
-      mod,
-      "#input-pengajuan-form-nama-sistem",
-      aks.namaSistem,
-      "Nama Sistem Pemohon",
-    );
-  }
-
-  const layananInput = page.locator("#input-pengajuan-form-layanan-diminta");
-  if (await layananInput.isVisible()) {
-    await fillById(
-      page,
-      logger,
-      mod,
-      "#input-pengajuan-form-layanan-diminta",
-      aks.layananDiminta || "REST API Layanan Interoperabilitas Kependudukan",
-      "Layanan yang Diminta",
-    );
-  }
+  if (await peranBtn.isVisible({ timeout: 2000 }).catch(() => false)) await peranBtn.click();
 
   const levelBtn = page.locator("#button-pengajuan-form-level-0").first();
-  if (await levelBtn.isVisible()) await levelBtn.click();
+  if (await levelBtn.isVisible({ timeout: 2000 }).catch(() => false)) await levelBtn.click();
 
+  // PA-01: Pilih Dataset dari Katalog terlebih dahulu sebelum Layanan yang Diminta
   const dsTrigger = page.locator("#button-pengajuan-form-dataset-trigger").first();
-  if (await dsTrigger.isVisible()) {
-    const dsText = await dsTrigger.innerText().catch(() => "");
-    if (dsText.includes("Pilih Dataset") || !dsText.trim()) {
-      await dsTrigger.click();
-      await page.waitForTimeout(500);
-      const firstOpt = page.locator('#option-pengajuan-form-dataset-0, [role="option"]').first();
-      if (await firstOpt.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await firstOpt.click();
-      } else {
-        await page.keyboard.press("Escape");
-      }
-    }
+  if (await dsTrigger.isVisible({ timeout: 3000 }).catch(() => false)) {
+    await selectAdvanceDropdown(page, dsTrigger, undefined, {
+      index: 0,
+      fallbackFirst: true,
+      fieldLabel: "Nama Dataset (Katalog)",
+      logger,
+      moduleCode: mod,
+    });
+  }
+
+  const sistemTrigger = page.locator("#input-pengajuan-form-nama-sistem").first();
+  if (await sistemTrigger.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await selectAdvanceDropdown(page, sistemTrigger, aks.namaSistem, {
+      fallbackFirst: true,
+      fieldLabel: "Nama Sistem Pemohon",
+      logger,
+      moduleCode: mod,
+    });
+  }
+
+  await page
+    .waitForFunction(
+      () => {
+        const btn = document.querySelector("#input-pengajuan-form-layanan-diminta") as HTMLButtonElement | null;
+        return Boolean(btn && !btn.disabled);
+      },
+      { timeout: 12000 },
+    )
+    .catch(() => {});
+
+  const layananTrigger = page.locator("#input-pengajuan-form-layanan-diminta").first();
+  if (await layananTrigger.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await selectAdvanceDropdown(page, layananTrigger, undefined, {
+      index: 0,
+      fallbackFirst: true,
+      fieldLabel: "Layanan yang Diminta",
+      logger,
+      moduleCode: mod,
+    });
   }
 
   const tujuanInput = page.locator("#textarea-pengajuan-form-tujuan, #input-pengajuan-form-tujuan").first();
