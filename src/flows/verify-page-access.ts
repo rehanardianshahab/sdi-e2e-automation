@@ -504,10 +504,34 @@ async function stepRegistrasiDataset(
   const finalSubmitBtn = confirmDialog
     .locator('#button-dataset-confirm-submit, button:has-text("Setujui & Kirim"), button:has-text("Kirim")')
     .first();
+
+  const submitResPromise = page
+    .waitForResponse(
+      (res) =>
+        res.url().includes('/api/v1/dataset/draft/') &&
+        res.url().includes('/submit') &&
+        res.request().method() === 'POST',
+      { timeout: 60000 }
+    )
+    .catch(() => null);
+
   await clickLocatorWithLog(page, logger, 'C', finalSubmitBtn, 'Konfirmasi Kirim Registrasi', undefined, '#button-dataset-confirm-submit');
 
-  await confirmDialog.waitFor({ state: 'hidden', timeout: 25000 }).catch(() => {});
-  await page.waitForURL((url) => !url.pathname.includes('/dataset-form/baru'), { timeout: 25000 }).catch(() => {});
+  const submitRes = await submitResPromise;
+  if (!submitRes) {
+    throw new Error(
+      'Submit Registrasi Dataset timeout (>60s): endpoint POST /api/v1/dataset/draft/{id}/submit tidak merespons.'
+    );
+  }
+  if (!submitRes.ok()) {
+    const errText = await submitRes.text().catch(() => '');
+    throw new Error(
+      `Submit Registrasi Dataset gagal: HTTP ${submitRes.status()} — ${errText.slice(0, 200)}`
+    );
+  }
+
+  await confirmDialog.waitFor({ state: 'hidden', timeout: 30000 }).catch(() => {});
+  await page.waitForURL((url) => !url.pathname.includes('/dataset-form/baru'), { timeout: 45000 }).catch(() => {});
   await safeDismissUnexpectedPopups(page, logger, 'C');
 
   return `Penyedia (${ACCOUNTS.penyedia.instansiName}) berhasil mengisi Step 1–3 (${payload.registrasiDataset.step1Informasi.klasifikasiRisiko}) dan mengirim registrasi dataset.`;
